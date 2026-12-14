@@ -1,0 +1,130 @@
+.shops-header {
+  text-align: center;
+  margin: 18px 0 28px;
+}
+
+.shops-title {
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-weight: 800;
+}
+
+.shops-subtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.shops-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 22px;
+}
+
+.shop-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.shop-card:hover {
+  border-color: var(--burgundy);
+  transform: translateY(-2px);
+}
+
+.shop-img-box {
+  height: 230px;
+  background: var(--burgundy-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.shop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.shop-img-placeholder {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.shop-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 20px 20px;
+}
+
+.shop-name {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.shop-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+
+.shop-actions {
+  margin-top: auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.shop-call-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: var(--burgundy);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shop-call-btn:hover {
+  background: var(--burgundy-dark);
+}
+
+.shop-catalog-btn {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--burgundy-soft);
+  color: var(--burgundy);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shop-catalog-btn:hover {
+  border-color: var(--burgundy);
+}
+
+@media (max-width: 780px) {
+  .shops-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .shop-actions {
+    grid-template-columns: 1fr;
+  }
+}
