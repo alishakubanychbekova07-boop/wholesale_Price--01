@@ -1,12 +1,19 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./CatalogPage.css";
 import "./ProfilePage.css";
 
 const USER_STORAGE_KEY = "opt01_user_v1";
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
+const TELEGRAM_CHAT_ID = import.meta.env.VITE_TELEGRAM_CHAT_ID || "";
+const ADMIN_EMAILS = [
+"alishakubanychbekova07@gmail.com",
+"admin@opt01.kg",
+];
 const DEMO_GOOGLE_ACCOUNTS = [
 {
 name: "Alisha",
-email: "Alisha@gmail.com",
+email: "alishakubanychbekova07@gmail.com",
 phone: "+996 700 855 307",
 },
 {
@@ -25,13 +32,15 @@ registerSubtitle: "Зарегистрируйтесь для быстрых за
 nameLabel: "Имя",
 namePh: "Например: Alisha",
 emailLabel: "Email",
-emailPh: "Alisha@gmail.com",
+emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Телефон",
 phonePh: "+996 700 855 307",
 contactLabel: "Телефон или Email",
 contactPh: "+996 XXX XXX XXX или email",
 passwordLabel: "Пароль",
 passwordPh: "Введите пароль",
+showPass: "Показать",
+hidePass: "Скрыть",
 forgotPassword: "Забыли пароль?",
 resetNotice: "Инструкция по восстановлению отправлена на указанный контакт.",
 loginBtn: "Войти",
@@ -48,6 +57,16 @@ hasAccount: "Уже есть аккаунт?",
 toLogin: "Войти",
 profileTitle: "Профиль",
 roleBuyer: "Покупатель",
+roleAdmin: "Администратор",
+adminPanelBtn: "Администратор",
+addProductBtn: "Добавление товара",
+tgTestBtn: "Отправить тест в Telegram",
+tgSentOk: "Сообщение отправлено в Telegram.",
+tgSentErr:
+"Не удалось отправить в Telegram. Проверьте VITE_TELEGRAM_BOT_TOKEN и VITE_TELEGRAM_CHAT_ID в .env.",
+phoneLettersErr:
+"В номере телефона нельзя использовать буквы — только цифры, пробелы, +, -, ()",
+phoneInvalidErr: "Введите корректный номер телефона (минимум 7 цифр).",
 navOrders: "Мои заказы",
 navNotifications: "Уведомления",
 navSettings: "Настройки профиля",
@@ -58,7 +77,6 @@ saveProfile: "Сохранить",
 cancelEdit: "Отмена",
 accountInfoTitle: "Информация об аккаунте",
 accountTypeLabel: "Тип аккаунта",
-accountTypeValue: "Покупатель",
 cityLabel: "Город",
 cityValue: "Бишкек",
 installTitle: "Оптовые цены 01",
@@ -76,13 +94,15 @@ registerSubtitle: "Тез буйрутма жана брондоо үчүн ка
 nameLabel: "Аты",
 namePh: "Мисалы: Alisha",
 emailLabel: "Email",
-emailPh: "Alisha@gmail.com",
+emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Телефон",
 phonePh: "+996 700 855 307",
 contactLabel: "Телефон же Email",
 contactPh: "+996 XXX XXX XXX же email",
 passwordLabel: "Сырсөз",
 passwordPh: "Сырсөздү жазыңыз",
+showPass: "Көрсөтүү",
+hidePass: "Жашыруу",
 forgotPassword: "Сырсөздү унуттуңузбу?",
 resetNotice: "Калыбына келтирүү маалыматы көрсөтүлгөн байланышка жөнөтүлдү.",
 loginBtn: "Кирүү",
@@ -99,6 +119,16 @@ hasAccount: "Аккаунтуңуз барбы?",
 toLogin: "Кирүү",
 profileTitle: "Профиль",
 roleBuyer: "Сатып алуучу",
+roleAdmin: "Администратор",
+adminPanelBtn: "Администратор",
+addProductBtn: "Товар кошуу",
+tgTestBtn: "Telegram'га тест жөнөтүү",
+tgSentOk: "Билдирүү Telegram'га жөнөтүлдү.",
+tgSentErr:
+"Telegram'га жөнөтүлбөдү. .env файлындагы токен менен chat_id текшериңиз.",
+phoneLettersErr:
+"Телефон номерине тамга жазууга болбойт — сандар, боштук, +, -, () гана.",
+phoneInvalidErr: "Туура телефон номерин жазыңыз (кеминде 7 сан).",
 navOrders: "Буйрутмаларым",
 navNotifications: "Билдирмелер",
 navSettings: "Профиль жөндөөлөрү",
@@ -109,7 +139,6 @@ saveProfile: "Сактоо",
 cancelEdit: "Жокко чыгаруу",
 accountInfoTitle: "Аккаунт жөнүндө маалымат",
 accountTypeLabel: "Аккаунт түрү",
-accountTypeValue: "Сатып алуучу",
 cityLabel: "Шаар",
 cityValue: "Бишкек",
 installTitle: "Оптовые цены 01",
@@ -127,14 +156,17 @@ registerSubtitle: "Sign up for faster orders and store reservations",
 nameLabel: "Name",
 namePh: "e.g. Alisha",
 emailLabel: "Email",
-emailPh: "Alisha@gmail.com",
+emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Phone",
 phonePh: "+996 700 855 307",
 contactLabel: "Phone or Email",
 contactPh: "+996 XXX XXX XXX or email",
 passwordLabel: "Password",
 passwordPh: "Enter password",
-forgotPassword: "Forgot password?",resetNotice: "Recovery instructions have been sent to your contact.",
+showPass: "Show",
+hidePass: "Hide",
+forgotPassword: "Forgot password?",
+resetNotice: "Recovery instructions have been sent to your contact.",
 loginBtn: "Sign in",
 registerBtn: "Sign up",
 googleBtn: "Continue with Google",
@@ -149,6 +181,16 @@ hasAccount: "Already have an account?",
 toLogin: "Sign in",
 profileTitle: "Profile",
 roleBuyer: "Buyer",
+roleAdmin: "Administrator",
+adminPanelBtn: "Admin",
+addProductBtn: "Add product",
+tgTestBtn: "Send test to Telegram",
+tgSentOk: "Message sent to Telegram.",
+tgSentErr:
+"Failed to send to Telegram. Check VITE_TELEGRAM_BOT_TOKEN and VITE_TELEGRAM_CHAT_ID in .env.",
+phoneLettersErr:
+"Letters are not allowed in phone numbers — use digits, spaces, +, -, () only.",
+phoneInvalidErr: "Please enter a valid phone number (at least 7 digits).",
 navOrders: "My orders",
 navNotifications: "Notifications",
 navSettings: "Profile settings",
@@ -159,7 +201,6 @@ saveProfile: "Save",
 cancelEdit: "Cancel",
 accountInfoTitle: "Account information",
 accountTypeLabel: "Account type",
-accountTypeValue: "Buyer",
 cityLabel: "City",
 cityValue: "Bishkek",
 installTitle: "Оптовые цены 01",
@@ -179,35 +220,117 @@ return null;
 }
 }
 
+function resolveRole(email, existingRole) {
+if (existingRole === "admin") return "admin";
+const normalized = String(email || "").trim().toLowerCase();
+return ADMIN_EMAILS.includes(normalized) ? "admin" : "buyer";
+}
+
+function validatePhoneValue(value, t) {
+const trimmed = String(value || "").trim();
+if (!trimmed) return "";
+if (/[a-zA-Zа-яА-ЯёЁңөүҢӨҮ]/.test(trimmed)) {
+return t.phoneLettersErr;
+}
+if (!/^[+\d\s()-]+$/.test(trimmed)) {
+return t.phoneLettersErr;
+}
+const digitsCount = trimmed.replace(/\D/g, "").length;
+if (digitsCount < 7) {
+return t.phoneInvalidErr;
+}
+return "";
+}
+
+function decodeJwtPayload(token) {
+try {
+const base64Url = token.split(".")[1];
+if (!base64Url) return null;
+const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+const jsonPayload = decodeURIComponent(
+atob(base64)
+.split("")
+.map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+.join("")
+);
+return JSON.parse(jsonPayload);
+} catch {
+return null;
+}
+}
+
+export async function sendTelegramNotification(text) {
+if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID) {
+throw new Error("Missing Telegram env variables");
+}
+const url =
+"https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/sendMessage";
+const response = await fetch(url, {
+method: "POST",
+headers: { "Content-Type": "application/json" },
+body: JSON.stringify({
+chat_id: TELEGRAM_CHAT_ID,
+text,
+}),
+});
+const data = await response.json();
+if (!response.ok || !data.ok) {
+throw new Error(data.description || "Telegram API error");
+}
+return data;
+}
+
 function ProfilePage({
 lang = "ru",
 logoSrc,
+user: externalUser,
+onUserChange,
 onBack,
 onGoToOrders,
 onGoToNotifications,
 onGoToFavorites,
+onGoToAdmin,
+onGoToAddProduct,
 }) {
 const t = TEXT[lang] || TEXT.ru;
-const [user, setUser] = useState(readSavedUser);
+const [internalUser, setInternalUser] = useState(readSavedUser);
+const user = externalUser !== undefined ? externalUser : internalUser;
+
+const setUser = (nextUser) => {
+const resolved =
+typeof nextUser === "function" ? nextUser(user) : nextUser;
+if (onUserChange) {
+onUserChange(resolved);
+} else {
+setInternalUser(resolved);
+}
+};
+
 const [mode, setMode] = useState("login");
 const [name, setName] = useState("");
 const [contact, setContact] = useState("");
 const [password, setPassword] = useState("");
 const [showPassword, setShowPassword] = useState(false);
 const [resetSent, setResetSent] = useState(false);
+const [authError, setAuthError] = useState("");
 
 const [googleModalOpen, setGoogleModalOpen] = useState(false);
 const [customGoogleMode, setCustomGoogleMode] = useState(false);
 const [customGoogleName, setCustomGoogleName] = useState("");
 const [customGoogleEmail, setCustomGoogleEmail] = useState("");
+const googleBtnContainerRef = useRef(null);
 
 const [activeSubTab, setActiveSubTab] = useState("overview");
 const [isEditing, setIsEditing] = useState(false);
 const [draftName, setDraftName] = useState("");
 const [draftEmail, setDraftEmail] = useState("");
 const [draftPhone, setDraftPhone] = useState("");
+const [phoneError, setPhoneError] = useState("");
 const [savedNotice, setSavedNotice] = useState("");
 const [installNotice, setInstallNotice] = useState(false);
+const [tgStatus, setTgStatus] = useState(null);
+
+const isAdmin = resolveRole(user?.email, user?.role) === "admin";
 
 useEffect(() => {
 try {
@@ -218,12 +341,23 @@ localStorage.removeItem(USER_STORAGE_KEY);
 }
 } catch {}
 }, [user]);
-
 const applyLoggedInUser = (profile) => {
-setUser(profile);
-setDraftName(profile.name);
-setDraftEmail(profile.email);
-setDraftPhone(profile.phone);
+const normalizedEmail = (
+profile.email || "alishakubanychbekova07@gmail.com"
+)
+.trim()
+.toLowerCase();
+const fullProfile = {
+...profile,
+email: normalizedEmail,
+role: resolveRole(normalizedEmail, profile.role),
+};
+setUser(fullProfile);
+setDraftName(fullProfile.name || "");
+setDraftEmail(fullProfile.email || "");
+setDraftPhone(fullProfile.phone || "");
+setPhoneError("");
+setAuthError("");
 setActiveSubTab("overview");
 setIsEditing(false);
 setGoogleModalOpen(false);
@@ -233,21 +367,88 @@ setCustomGoogleEmail("");
 setPassword("");
 setResetSent(false);
 };
+
+useEffect(() => {
+if (!GOOGLE_CLIENT_ID || user) return;
+
+const handleCredentialResponse = (response) => {
+  if (!response?.credential) return;
+  const payload = decodeJwtPayload(response.credential);
+  if (!payload) return;
+
+  applyLoggedInUser({
+    name: payload.name || payload.given_name || "Google User",
+    email: payload.email || "",
+    phone: "+996 700 855 307",
+    picture: payload.picture || "",
+    provider: "google",
+  });
+};
+
+const initGoogle = () => {
+  if (!window.google?.accounts?.id) return;
+  window.google.accounts.id.initialize({
+    client_id: GOOGLE_CLIENT_ID,
+    callback: handleCredentialResponse,
+  });
+  if (googleBtnContainerRef.current) {
+    googleBtnContainerRef.current.innerHTML = "";
+    window.google.accounts.id.renderButton(googleBtnContainerRef.current, {
+      theme: "outline",
+      size: "large",
+      text: "continue_with",
+      width: 320,
+    });
+  }
+};
+
+if (window.google?.accounts?.id) {
+  initGoogle();
+  return;
+}
+
+const existingScript = document.querySelector(
+  'script[src="https://accounts.google.com/gsi/client"]'
+);
+if (existingScript) {
+  existingScript.addEventListener("load", initGoogle);
+  return () => existingScript.removeEventListener("load", initGoogle);}
+
+const script = document.createElement("script");
+script.src = "https://accounts.google.com/gsi/client";
+script.async = true;
+script.defer = true;
+script.onload = initGoogle;
+document.head.appendChild(script);
+}, [user]);
 const buildUserProfile = (rawName, rawContact) => {
 const clean = rawContact.trim();
 const isEmail = clean.includes("@");
 const fallbackName = isEmail ? clean.split("@")[0] : clean;
+const email = isEmail ? clean : "alishakubanychbekova07@gmail.com";
 return {
-name: (rawName || fallbackName || "Alisha").trim(),
-  email: isEmail ? clean : "Alisha@gmail.com",
-  phone: !isEmail && clean ? clean : "+996 700 855 307",
+name: (rawName || fallbackName ||  "Alisha").trim(),
+email,
+phone: !isEmail && clean ? clean : "+996 700 855 307",
+role: resolveRole(email),
 };
 };
 
 const handleAuthSubmit = (e) => {
 e.preventDefault();
-if (!contact.trim() || !password.trim()) return;
-applyLoggedInUser(buildUserProfile(name, contact));
+setAuthError("");
+const cleanContact = contact.trim();
+if (!cleanContact || !password.trim()) return;
+
+if (!cleanContact.includes("@")) {
+  const err = validatePhoneValue(cleanContact, t);
+  if (err) {
+    setAuthError(err);
+    return;
+  }
+}
+
+applyLoggedInUser(buildUserProfile(name, cleanContact));
 };
 
 const handleSelectGoogleAccount = (acc) => {
@@ -255,29 +456,33 @@ applyLoggedInUser({
 name: acc.name,
 email: acc.email,
 phone: acc.phone || "+996 700 855 307",
+provider: "google-demo",
 });
 };
 
 const handleCustomGoogleSubmit = (e) => {
-    e.preventDefault();
-    const googleEmail = customGoogleEmail.trim();
-    if (!googleEmail) return;
-    const derivedName =
-      customGoogleName.trim() || googleEmail.split("@")[0] || "Google User";
-    applyLoggedInUser({
-      name: derivedName,
-      email: googleEmail,
-      phone: "+996 700 855 307",
-    });
-  };
+e.preventDefault();
+const enteredEmail = customGoogleEmail.trim();
+if (!enteredEmail) return;
+const derivedName =
+customGoogleName.trim() || enteredEmail.split("@")[0] || "Google User";
+applyLoggedInUser({
+name: derivedName,
+email: enteredEmail,
+phone: "+996 700 855 307",
+provider: "google-demo",
+});
+};
 
 const handleLogout = () => {
 setUser(null);
 setMode("login");
 setPassword("");
 setResetSent(false);
+setAuthError("");
 setIsEditing(false);
 setSavedNotice("");
+setTgStatus(null);
 };
 
 const startEditing = () => {
@@ -285,20 +490,52 @@ if (!user) return;
 setDraftName(user.name || "");
 setDraftEmail(user.email || "");
 setDraftPhone(user.phone || "");
-setIsEditing(true);setSavedNotice("");
+setPhoneError("");
+setIsEditing(true);
+setSavedNotice("");
+};
+
+const handleDraftPhoneChange = (e) => {
+const val = e.target.value;
+setDraftPhone(val);
+setPhoneError(validatePhoneValue(val, t));
 };
 
 const handleSaveProfile = (e) => {
 e.preventDefault();
+const err = validatePhoneValue(draftPhone, t);
+if (err) {
+setPhoneError(err);
+return;
+}
+const updatedEmail = (draftEmail.trim() || user.email).toLowerCase();
 const updated = {
+...user,
 name: draftName.trim() || user.name,
-email: draftEmail.trim() || user.email,
+email: updatedEmail,
 phone: draftPhone.trim() || user.phone,
+role: resolveRole(updatedEmail, user.role),
 };
 setUser(updated);
 setIsEditing(false);
 setActiveSubTab("overview");
 setSavedNotice(t.settingsSaved);
+};
+
+const handleSendTelegramTest = async () => {
+setTgStatus(null);
+try {
+await sendTelegramNotification(
+"Оптовые цены 01: уведомление из профиля (" +
+(user?.name || "Пользователь") +
+", " +
+(user?.email || "") +
+")"
+);
+setTgStatus({ ok: true, text: t.tgSentOk });
+} catch {
+setTgStatus({ ok: false, text: t.tgSentErr });
+}
 };
 
 return (
@@ -333,7 +570,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 onGoToOrders ? onGoToOrders() : setActiveSubTab("overview")
               }
             >
-              <span>📦</span>
+              <span>01</span>
               <span>{t.navOrders}</span>
             </button>
 
@@ -341,12 +578,11 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               type="button"
               className="account-menu-item"
               onClick={() =>
-                onGoToNotifications
-                  ? onGoToNotifications()
+                onGoToNotifications? onGoToNotifications()
                   : setActiveSubTab("overview")
               }
             >
-              <span>🔔</span>
+              <span>02</span>
               <span>{t.navNotifications}</span>
             </button>
 
@@ -360,7 +596,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 startEditing();
               }}
             >
-              <span>⚙️</span>
+              <span>03</span>
               <span>{t.navSettings}</span>
             </button>
 
@@ -368,19 +604,43 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               type="button"
               className="account-menu-item"
               onClick={() =>
-                onGoToFavorites ? onGoToFavorites() : setActiveSubTab("overview")
+                onGoToFavorites
+                  ? onGoToFavorites()
+                  : setActiveSubTab("overview")
               }
             >
-              <span>♡</span>
+              <span>04</span>
               <span>{t.navFavorites}</span>
             </button>
+
+            {isAdmin && onGoToAdmin && (
+              <button
+                type="button"
+                className="account-menu-item"
+                onClick={onGoToAdmin}
+              >
+                <span>05</span>
+                <span>{t.adminPanelBtn}</span>
+              </button>
+            )}
+
+            {isAdmin && onGoToAddProduct && (
+              <button
+                type="button"
+                className="account-menu-item"
+                onClick={onGoToAddProduct}
+              >
+                <span>06</span>
+                <span>{t.addProductBtn}</span>
+              </button>
+            )}
 
             <button
               type="button"
               className="account-menu-item is-logout"
               onClick={handleLogout}
             >
-              <span>↪</span>
+              <span>07</span>
               <span>{t.navLogout}</span>
             </button>
           </nav>
@@ -388,7 +648,11 @@ onClick={() => (onBack ? onBack() : window.history.back())}
           <div className="install-card">
             <div className="install-card-top">
               {logoSrc ? (
-                <img src={logoSrc} alt="Opt01" className="install-card-logo" />
+                <img
+                  src={logoSrc}
+                  alt="Opt01"
+                  className="install-card-logo"
+                />
               ) : (
                 <span className="install-card-badge">01</span>
               )}
@@ -402,7 +666,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               className="install-card-btn"
               onClick={() => setInstallNotice(true)}
             >
-              ↓ {t.installBtn}
+              {t.installBtn}
             </button>
             {installNotice && (
               <p className="install-card-note">{t.installDone}</p>
@@ -420,10 +684,14 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 className="edit-profile-btn"
                 onClick={startEditing}
               >
-                ✎ {t.editProfile}
+                {t.editProfile}
               </button>
             )}
-          </div>{savedNotice && <p className="profile-saved-note">{savedNotice}</p>}
+          </div>
+
+          {savedNotice && (
+            <p className="profile-saved-note">{savedNotice}</p>
+          )}
 
           {isEditing || activeSubTab === "settings" ? (
             <form className="profile-edit-form" onSubmit={handleSaveProfile}>
@@ -442,8 +710,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <label className="auth-label">{t.emailLabel}</label>
                 <input
                   type="email"
-                  className="auth-input"
-                  value={draftEmail}
+                  className="auth-input"value={draftEmail}
                   onChange={(e) => setDraftEmail(e.target.value)}
                 />
               </div>
@@ -451,11 +718,12 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               <div className="auth-field">
                 <label className="auth-label">{t.phoneLabel}</label>
                 <input
-                  type="text"
+                  type="tel"
                   className="auth-input"
                   value={draftPhone}
-                  onChange={(e) => setDraftPhone(e.target.value)}
+                  onChange={handleDraftPhoneChange}
                 />
+                {phoneError && <p className="auth-error">{phoneError}</p>}
               </div>
 
               <div className="profile-edit-actions">
@@ -467,6 +735,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   className="profile-cancel-btn"
                   onClick={() => {
                     setIsEditing(false);
+                    setPhoneError("");
                     setActiveSubTab("overview");
                   }}
                 >
@@ -483,28 +752,55 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <div className="account-hero-details">
                   <h2 className="account-user-name">{user.name}</h2>
                   <div className="account-contact-line">
-                    <span>✉</span>
+                    <span>Email:</span>
                     <span>{user.email}</span>
                   </div>
                   <div className="account-contact-line">
-                    <span>📞</span>
+                    <span>Tel:</span>
                     <span>{user.phone}</span>
                   </div>
-                  <span className="account-role-pill">○ {t.roleBuyer}</span>
+                  <span className="account-role-pill">
+                    {isAdmin ? t.roleAdmin : t.roleBuyer}
+                  </span>
                 </div>
               </div>
 
               <div className="account-info-section">
-                <h3 className="account-info-heading">{t.accountInfoTitle}</h3>
+                <h3 className="account-info-heading">
+                  {t.accountInfoTitle}
+                </h3>
 
                 <div className="account-info-row">
-                  <span className="account-info-key">{t.accountTypeLabel}</span>
-                  <span className="account-info-val">{t.accountTypeValue}</span>
+                  <span className="account-info-key">
+                    {t.accountTypeLabel}
+                  </span>
+                  <span className="account-info-val">
+                    {isAdmin ? t.roleAdmin : t.roleBuyer}
+                  </span>
                 </div>
 
                 <div className="account-info-row">
                   <span className="account-info-key">{t.cityLabel}</span>
                   <span className="account-info-val">{t.cityValue}</span>
+                </div>
+
+                <div className="account-tg-row">
+                  <button
+                    type="button"
+                    className="profile-cancel-btn"
+                    onClick={handleSendTelegramTest}
+                  >
+                    {t.tgTestBtn}
+                  </button>
+                  {tgStatus && (
+                    <p
+                      className={
+                        tgStatus.ok ? "profile-saved-note" : "auth-error"
+                      }
+                    >
+                      {tgStatus.text}
+                    </p>
+                  )}
                 </div>
               </div>
             </>
@@ -528,9 +824,9 @@ onClick={() => (onBack ? onBack() : window.history.back())}
             </p>
           </div>
 
-          <form className="auth-form" onSubmit={handleAuthSubmit}>
-            {mode === "register" && (
-              <div className="auth-field"><label className="auth-label">
+          <form className="auth-form" onSubmit={handleAuthSubmit}></form>{mode === "register" && (
+              <div className="auth-field">
+                <label className="auth-label">
                   {t.nameLabel} <span className="auth-req">*</span>
                 </label>
                 <input
@@ -553,7 +849,10 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 className="auth-input"
                 placeholder={t.contactPh}
                 value={contact}
-                onChange={(e) => setContact(e.target.value)}
+                onChange={(e) => {
+                  setContact(e.target.value);
+                  if (authError) setAuthError("");
+                }}
                 required
               />
             </div>
@@ -574,10 +873,10 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <button
                   type="button"
                   className="auth-eye-btn"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-label={showPassword ? t.hidePass : t.showPass}
                   onClick={() => setShowPassword((prev) => !prev)}
                 >
-                  {showPassword ? "🙈" : "👁"}
+                  {showPassword ? t.hidePass : t.showPass}
                 </button>
               </div>
 
@@ -596,22 +895,29 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               {resetSent && <p className="auth-notice">{t.resetNotice}</p>}
             </div>
 
+            {authError && <p className="auth-error">{authError}</p>}
+
             <button type="submit" className="auth-submit-btn">
               {mode === "login" ? t.loginBtn : t.registerBtn}
             </button>
-          </form>
-
-          <button
-            type="button"
-            className="auth-google-btn"
-            onClick={() => {
-              setCustomGoogleMode(false);
-              setGoogleModalOpen(true);
-            }}
-          >
-            <span className="auth-google-g">G</span>
-            <span>{t.googleBtn}</span>
-          </button>
+{GOOGLE_CLIENT_ID ? (
+            <div
+              ref={googleBtnContainerRef}
+              className="google-gsi-button-wrap"
+            />
+          ) : (
+            <button
+              type="button"
+              className="auth-google-btn"
+              onClick={() => {
+                setCustomGoogleMode(false);
+                setGoogleModalOpen(true);
+              }}
+            >
+              <span className="auth-google-g">G</span>
+              <span>{t.googleBtn}</span>
+            </button>
+          )}
 
           <div className="auth-switch-row">
             {mode === "login" ? (
@@ -623,6 +929,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   onClick={() => {
                     setMode("register");
                     setResetSent(false);
+                    setAuthError("");
                   }}
                 >
                   {t.toRegister}
@@ -637,6 +944,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   onClick={() => {
                     setMode("login");
                     setResetSent(false);
+                    setAuthError("");
                   }}
                 >
                   {t.toLogin}
@@ -648,7 +956,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
       </div>
     )}
 
-    {googleModalOpen && (
+    {googleModalOpen && !GOOGLE_CLIENT_ID && (
       <div
         className="google-modal-backdrop"
         onClick={() => setGoogleModalOpen(false)}
@@ -657,13 +965,17 @@ onClick={() => (onBack ? onBack() : window.history.back())}
           className="google-modal-card"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="google-modal-top"><span className="google-modal-g">G</span>
+          <div className="google-modal-top">
+            <span className="google-modal-g">G</span>
             <h2 className="google-modal-title">{t.googleModalTitle}</h2>
             <p className="google-modal-sub">{t.googleModalSub}</p>
           </div>
 
           {customGoogleMode ? (
-            <form className="auth-form" onSubmit={handleCustomGoogleSubmit}>
+            <form
+              className="auth-form"
+              onSubmit={handleCustomGoogleSubmit}
+            >
               <div className="auth-field">
                 <label className="auth-label">{t.nameLabel}</label>
                 <input
@@ -711,8 +1023,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 >
                   <span className="google-acc-avatar">
                     {acc.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="google-acc-text">
+                  </span><span className="google-acc-text">
                     <strong className="google-acc-name">{acc.name}</strong>
                     <span className="google-acc-email">{acc.email}</span>
                   </span>

@@ -2,10 +2,71 @@ import React, { useState } from "react";
 import "./CatalogPage.css";
 import "./AboutPage.css";
 
+const VALUE_ICONS = {
+quality: (
+<svg
+width="22"
+height="22"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+<polyline points="9 12 11 14 15 10" />
+</svg>
+),
+trust: (
+<svg
+width="22"
+height="22"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+</svg>
+),
+expertise: (
+<svg
+width="22"
+height="22"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+</svg>
+),
+accessibility: (
+<svg
+width="22"
+height="22"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+<line x1="7" y1="7" x2="7.01" y2="7" />
+</svg>
+),
+};
+
 const VALUES = [
 {
 id: "quality",
-icon: "💎",
+icon: VALUE_ICONS.quality,
 title: {
 ru: "Качество",
 kg: "Сапат",
@@ -19,7 +80,7 @@ en: "Only certified and authentic products from verified suppliers.",
 },
 {
 id: "trust",
-icon: "🤝",
+icon: VALUE_ICONS.trust,
 title: {
 ru: "Доверие",
 kg: "Ишеним",
@@ -33,7 +94,7 @@ en: "Thousands of happy customers who come back to us again and again.",
 },
 {
 id: "expertise",
-icon: "✨",
+icon: VALUE_ICONS.expertise,
 title: {
 ru: "Экспертиза",
 kg: "Экспертиза",
@@ -47,7 +108,7 @@ en: "Our consultants are attentive experts in beauty and care.",
 },
 {
 id: "accessibility",
-icon: "🏷️",
+icon: VALUE_ICONS.accessibility,
 title: {
 ru: "Доступность",
 kg: "Жеткиликтүүлүк",
@@ -98,8 +159,7 @@ ru: "Оптом / партнёрам",
 kg: "Дүңүнөн / өнөктөштөргө",
 en: "Wholesale / partners",
 },
-tip: {
-ru: "Прямые поставки и прозрачные оптовые условия: менеджер поможет сформировать заказ и уточнит наличие на складах и в филиалах.",
+tip: {ru: "Прямые поставки и прозрачные оптовые условия: менеджер поможет сформировать заказ и уточнит наличие на складах и в филиалах.",
 kg: "Түз жеткирүүлөр жана ачык дүң шарттар: менеджер буйрутманы түзүүгө жана филиалдардагы калдыктарды тактоого жардам берет.",
 en: "Direct supply and clear wholesale terms: our manager will help build your order and check stock across branches.",
 },
@@ -127,7 +187,7 @@ title: "ОПТОВЫЕ ЦЕНЫ 01",
 subtitle: "ОПТОВЫЕ ЦЕНЫ — сиздин ишенимдүү өнөктөшүңүз",
 storyTitle: "Биздин тарыхыбыз",
 storyP1:
-"ОПТОВЫЕ ЦЕНЫ — Бишкекте жана Кыргызстанда иштеген косметика жана парфюмерия дүкөндөрүнүн тармагы.Биз алдыңкы дүйнөлүк бренддердин оригиналдуу продукциясынын кеңири тандоосун жеткиликтүү баада сунуштайбыз.",
+"ОПТОВЫЕ ЦЕНЫ — Бишкекте жана Кыргызстанда иштеген косметика жана парфюмерия дүкөндөрүнүн тармагы. Биз алдыңкы дүйнөлүк бренддердин оригиналдуу продукциясынын кеңири тандоосун жеткиликтүү баада сунуштайбыз.",
 storyP2:
 "Биздин миссиябыз — сапаттуу косметика жана парфюмерияны Кыргызстандын ар бир тургунуна жеткиликтүү кылуу. Расмий дистрибьюторлор менен түз иштешип, сапатты түшүрбөстөн атаандаш бааларды беребиз.",
 valuesTitle: "Биздин баалуулуктар",
@@ -200,15 +260,15 @@ onClick={() => (onBack ? onBack() : window.history.back())}
             );
           })}
         </div>
-      </div>
-
-      <div className="about-values-grid">
+      </div><div className="about-values-grid">
         {VALUES.map((item) => {
           const isHighlighted = activeMode.highlightValueId === item.id;
           return (
             <article
               key={item.id}
-              className={`about-value-card ${isHighlighted ? "is-highlighted" : ""}`}
+              className={`about-value-card ${
+                isHighlighted ? "is-highlighted" : ""
+              }`}
             >
               <div className="about-value-icon">{item.icon}</div>
               <h3 className="about-value-name">
@@ -248,7 +308,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
           className="about-secondary-btn"
           onClick={onGoToShops}
         >
-          {t.shopsBtn}</button>
+          {t.shopsBtn}
+        </button>
       )}
     </div>
   </div>

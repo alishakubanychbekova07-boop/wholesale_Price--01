@@ -2,11 +2,90 @@ import React, { useEffect, useState } from "react";
 import "./CatalogPage.css";
 import "./NotificationsPage.css";
 
+const NOTIF_ICONS = {
+promo: (
+<svg
+width="20"
+height="20"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+<line x1="7" y1="7" x2="7.01" y2="7" />
+</svg>
+),
+store: (
+<svg
+width="20"
+height="20"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M3 9l1.5-5h15L21 9" />
+<path d="M4 9v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" />
+<path d="M9 21V12h6v9" />
+</svg>
+),
+order: (
+<svg
+width="20"
+height="20"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+<polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+<line x1="12" y1="22.08" x2="12" y2="12" />
+</svg>
+),
+new: (
+<svg
+width="20"
+height="20"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.8"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M12 3l1.912 5.813a2 2 0 0 0 1.275 1.275L21 12l-5.813 1.912a2 2 0 0 0-1.275 1.275L12 21l-1.912-5.813a2 2 0 0 0-1.275-1.275L3 12l5.813-1.912a2 2 0 0 0 1.275-1.275L12 3z" />
+</svg>
+),
+bell: (
+<svg
+width="28"
+height="28"
+viewBox="0 0 24 24"
+fill="none"
+stroke="currentColor"
+strokeWidth="1.6"
+strokeLinecap="round"
+strokeLinejoin="round"
+>
+<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+<path d="M13.73 21a2 2 0 0 1-3.46 0" />
+</svg>
+),
+};
+
 const INITIAL_NOTIFICATIONS = [
 {
 id: "promo-december",
 category: "promos",
-icon: "🔥",
+icon: NOTIF_ICONS.promo,
 time: {
 ru: "Сегодня, 11:20",
 kg: "Бүгүн, 11:20",
@@ -27,7 +106,7 @@ actionTarget: "promotions",
 {
 id: "store-hours-update",
 category: "stores",
-icon: "🏪",
+icon: NOTIF_ICONS.store,
 time: {
 ru: "Вчера, 18:45",
 kg: "Кечээ, 18:45",
@@ -48,7 +127,7 @@ actionTarget: "shops",
 {
 id: "order-reservation-tip",
 category: "orders",
-icon: "📦",
+icon: NOTIF_ICONS.order,
 time: {
 ru: "2 дня назад",
 kg: "2 күн мурун",
@@ -69,14 +148,13 @@ actionTarget: "orders",
 {
 id: "new-arrivals",
 category: "promos",
-icon: "✨",
+icon: NOTIF_ICONS.new,
 time: {
 ru: "3 дня назад",
 kg: "3 күн мурун",
 en: "3 days ago",
 },
-title: {
-ru: "Пополнение ассортимента в каталоге",
+title: {ru: "Пополнение ассортимента в каталоге",
 kg: "Каталогдогу ассортимент жаңыртылды",
 en: "New arrivals added to the catalog",
 },
@@ -122,7 +200,8 @@ unreadBadge: "Окула элек",
 markAllRead: "Баарын окулган деп белгилөө",
 markRead: "Окулду деп белгилөө",
 markUnread: "Окула элек деп белгилөө",
-emptyTitle: "Азырынча билдирмелер жок",emptyDesc: "Тандалган категорияда эч нерсе жок — башка чыпканы тандап көрүңүз.",
+emptyTitle: "Азырынча билдирмелер жок",
+emptyDesc: "Тандалган категорияда эч нерсе жок — башка чыпканы тандап көрүңүз.",
 openAction: {
 promotions: "Акцияларды көрүү",
 shops: "Биздин дүкөндөр",
@@ -220,8 +299,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
       <div>
         <div className="notif-title-row">
           <h1 className="notif-title">{t.title}</h1>
-          {unreadCount > 0 && (
-            <span className="notif-unread-pill">
+          {unreadCount > 0 && (<span className="notif-unread-pill">
               {t.unreadBadge}: {unreadCount}
             </span>
           )}
@@ -258,7 +336,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
 
     {filteredItems.length === 0 ? (
       <div className="notif-empty-card">
-        <div className="notif-empty-icon">🔔</div>
+        <div className="notif-empty-icon">{NOTIF_ICONS.bell}</div>
         <h2 className="notif-empty-title">{t.emptyTitle}</h2>
         <p className="notif-empty-desc">{t.emptyDesc}</p>
       </div>
@@ -275,7 +353,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
             >
               <div className="notif-icon-box">{item.icon}</div>
 
-              <div className="notif-body"></div><div className="notif-top-line">
+              <div className="notif-body">
+                <div className="notif-top-line">
                   <h2 className="notif-card-title">
                     {item.title[lang] || item.title.ru}
                   </h2>
@@ -307,6 +386,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                     {isRead ? t.markUnread : t.markRead}
                   </button>
                 </div>
+              </div>
             </article>
           );
         })}

@@ -11,10 +11,28 @@ import NotificationsPage from './components/NotificationsPage';
 import OrdersPage from './components/OrdersPage';
 import CartPage from './components/CartPage';
 import ProfilePage from './components/ProfilePage';
+import AdminPage from './components/AdminPage';
+import AddProductPage from './components/AddProductPage';
 import Footer from './components/Footer';
 import LogoSite from './assets/logo-site.jpg';
+import './styles/responsive.css';
 
 const FAVORITES_KEY = 'opt01_favorites_v1';
+const CUSTOM_PRODUCTS_KEY = 'opt01_custom_products_v1';
+const LANG_KEY = 'opt01_lang_v1';
+const CART_KEY = 'opt01_cart_v1';
+const USER_KEY = 'opt01_user_v1';
+const NAV_STATE_KEY = 'opt01_nav_state_v1';
+
+const VALID_PANELS = [
+'notifications',
+'orders',
+'profile',
+'search',
+'cart',
+'admin',
+'addProduct',
+];
 
 const sectionNames = {
 ru: ['Главная', 'Каталог', 'Бренды', 'Акции', 'Магазины', 'Доставка', 'О нас'],
@@ -29,6 +47,8 @@ orders: 'Заказы',
 profile: 'Профиль',
 search: 'Поиск',
 cart: 'Корзина',
+admin: 'Администратор',
+addProduct: 'Добавление товара',
 },
 kg: {
 notifications: 'Билдирмелер',
@@ -36,6 +56,8 @@ orders: 'Буйрутмалар',
 profile: 'Профиль',
 search: 'Издөө',
 cart: 'Себет',
+admin: 'Администратор',
+addProduct: 'Товар кошуу',
 },
 en: {
 notifications: 'Notifications',
@@ -43,36 +65,123 @@ orders: 'Orders',
 profile: 'Profile',
 search: 'Search',
 cart: 'Cart',
+admin: 'Admin',
+addProduct: 'Add product',
 },
 };
 
-function readFavorites() {
+function readJsonStorage(key, fallback) {
 try {
-const raw = localStorage.getItem(FAVORITES_KEY);
-const parsed = raw ? JSON.parse(raw) : [];
-return Array.isArray(parsed) ? parsed : [];
+const raw = localStorage.getItem(key);
+if (raw === null) return fallback;
+return JSON.parse(raw);
 } catch {
-return [];
+return fallback;
 }
+}
+
+function readLang() {
+try {
+const saved = localStorage.getItem(LANG_KEY);
+return ['ru', 'kg', 'en'].includes(saved) ? saved : 'ru';
+} catch {
+return 'ru';
+}
+}
+
+function readNavState() {
+const saved = readJsonStorage(NAV_STATE_KEY, null);
+if (!saved || typeof saved !== 'object') {
+return { navIndex: 0, panel: null };
+}
+const navIndex =
+typeof saved.navIndex === 'number' && saved.navIndex >= 0 && saved.navIndex <= 6
+? saved.navIndex
+: 0;
+const panel = VALID_PANELS.includes(saved.panel) ? saved.panel : null;
+return { navIndex, panel };
 }
 
 function getItemId(entry) {
 return typeof entry === 'object' && entry !== null ? entry.id ?? entry.productId : entry;
 }
+function checkIsAdmin(user) {
+if (!user) return false;
+if (user.role === 'admin') return true;
+const email = String(user.email || '').trim().toLowerCase();
+return email === 'alisha@gmail.com' || email === 'admin@opt01.kg';
+}
 
 function App() {
-const [activeNavIndex, setActiveNavIndex] = useState(0);
-const [lang, setLang] = useState('ru');
-const [activePanel, setActivePanel] = useState(null);
+const initialNav = readNavState();
+
+const [activeNavIndex, setActiveNavIndex] = useState(initialNav.navIndex);
+const [lang, setLang] = useState(readLang);
+const [activePanel, setActivePanel] = useState(initialNav.panel);
 const [searchQuery, setSearchQuery] = useState('');
-const [cart, setCart] = useState([]);
-const [favorites, setFavorites] = useState(readFavorites);
+const [cart, setCart] = useState(() => {
+const saved = readJsonStorage(CART_KEY, []);
+return Array.isArray(saved) ? saved : [];
+});
+const [favorites, setFavorites] = useState(() => {
+const saved = readJsonStorage(FAVORITES_KEY, []);
+return Array.isArray(saved) ? saved : [];
+});
+const [customProducts, setCustomProducts] = useState(() => {
+const saved = readJsonStorage(CUSTOM_PRODUCTS_KEY, []);
+return Array.isArray(saved) ? saved : [];
+});
+const [user, setUser] = useState(() => readJsonStorage(USER_KEY, null));
+
+const isAdmin = checkIsAdmin(user);
+
+useEffect(() => {
+try {
+localStorage.setItem(
+NAV_STATE_KEY,
+JSON.stringify({ navIndex: activeNavIndex, panel: activePanel })
+);
+} catch {}}, [activeNavIndex, activePanel]);
+
+useEffect(() => {
+try {
+localStorage.setItem(LANG_KEY, lang);
+} catch {}
+}, [lang]);
+
+useEffect(() => {
+try {
+localStorage.setItem(CART_KEY, JSON.stringify(cart));
+} catch {}
+}, [cart]);
 
 useEffect(() => {
 try {
 localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
 } catch {}
 }, [favorites]);
+
+useEffect(() => {
+try {
+localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(customProducts));
+} catch {}
+}, [customProducts]);
+
+useEffect(() => {
+try {
+if (user) {
+localStorage.setItem(USER_KEY, JSON.stringify(user));
+} else {
+localStorage.removeItem(USER_KEY);
+}
+} catch {}
+}, [user]);
+
+useEffect(() => {
+if ((activePanel === 'admin' || activePanel === 'addProduct') && !isAdmin) {
+setActivePanel('profile');
+}
+}, [activePanel, isAdmin]);
 
 const navLabels = sectionNames[lang] || sectionNames.ru;
 const panels = panelNames[lang] || panelNames.ru;
@@ -86,6 +195,10 @@ setSearchQuery('');
 };
 
 const handleIconClick = (panel) => {
+if ((panel === 'admin' || panel === 'addProduct') && !isAdmin) {
+setActivePanel('profile');
+return;
+}
 setActivePanel((prev) => (prev === panel ? null : panel));
 };
 
@@ -108,6 +221,16 @@ setFavorites((prev) => {
 });
 };
 
+const handleAddProduct = (newProduct) => {
+if (!isAdmin) return;
+setCustomProducts((prev) => [newProduct, ...prev]);
+};
+
+const handleDeleteProduct = (productId) => {
+if (!isAdmin) return;
+setCustomProducts((prev) => prev.filter((item) => item.id !== productId));
+};
+
 const goHome = () => handleNavChange(0);
 const goCatalog = () => handleNavChange(1);
 const goPromotions = () => handleNavChange(3);
@@ -128,19 +251,66 @@ const goFavorites = () => {
 setActiveNavIndex(0);
 setActivePanel('cart');
 };
+const goProfile = () => {
+setActivePanel('profile');
+};
+const goAdmin = () => {
+if (!isAdmin) {
+setActivePanel('profile');
+return;
+}
+setActivePanel('admin');
+};
+const goAddProduct = () => {
+if (!isAdmin) {
+setActivePanel('profile');
+return;
+}
+setActivePanel('addProduct');
+};
 
 const renderContent = () => {
-if (activePanel === 'profile') {
+if (activePanel === 'admin') {
 return (
-<ProfilePage
+<AdminPage
 lang={lang}
-logoSrc={LogoSite}
-onBack={goHome}
-onGoToOrders={goOrders}
-onGoToNotifications={goNotifications}
-onGoToFavorites={goFavorites}
+user={user}
+customProducts={customProducts}
+onDeleteProduct={handleDeleteProduct}
+onGoToAddProduct={goAddProduct}
+onGoToProfile={goProfile}
+onBack={goProfile}
 />
 );
+}
+
+if (activePanel === 'addProduct') {
+  return (
+    <AddProductPage
+      lang={lang}
+      user={user}
+      onAddProduct={handleAddProduct}
+      onGoToProfile={goProfile}
+      onBack={goAdmin}
+    />
+  );
+}
+
+if (activePanel === 'profile') {
+  return (
+    <ProfilePage
+      lang={lang}
+      logoSrc={LogoSite}
+      user={user}
+      onUserChange={setUser}
+      onBack={goHome}
+      onGoToOrders={goOrders}
+      onGoToNotifications={goNotifications}
+      onGoToFavorites={goFavorites}
+      onGoToAdmin={goAdmin}
+      onGoToAddProduct={goAddProduct}
+    />
+  );
 }
 
 if (activePanel === 'cart') {
@@ -162,15 +332,14 @@ if (activePanel === 'notifications') {
   return (
     <NotificationsPage
       lang={lang}
-      onBack={goHome}onGoToCatalog={goCatalog}
+      onBack={goHome}
+      onGoToCatalog={goCatalog}
       onGoToPromotions={goPromotions}
       onGoToShops={goShops}
       onGoToOrders={goOrders}
     />
   );
-}
-
-if (activePanel === 'orders') {
+}if (activePanel === 'orders') {
   return (
     <OrdersPage
       lang={lang}
@@ -196,6 +365,7 @@ if (activeNavIndex === 0) {
   return (
     <HomePage
       lang={lang}
+      customProducts={customProducts}
       onGoToCatalog={goCatalog}
       onGoToPromotions={goPromotions}
     />
@@ -207,6 +377,7 @@ if (activeNavIndex === 1) {
     <CatalogPage
       lang={lang}
       searchQuery={searchQuery}
+      customProducts={customProducts}
       cart={cart}
       onCartChange={setCart}
       favorites={favorites}
@@ -291,6 +462,9 @@ lang={lang}
 onLangChange={setLang}
 onSearch={handleSearch}
 onIconClick={handleIconClick}
+isAdmin={isAdmin}
+onGoToAdmin={goAdmin}
+onGoToAddProduct={goAddProduct}
 cartCount={cart.reduce(
 (sum, item) =>
 sum + (typeof item === 'object' && item !== null ? Number(item.qty || 1) : 1),
