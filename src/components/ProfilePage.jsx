@@ -1,7 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import "./CatalogPage.css";
 import "./ProfilePage.css";
-
+import {
+fetchProfile,
+signInWithProfile,
+signOutUser,
+signUpWithProfile,
+upsertProfile,
+} from "../lib/auth";
+import { supabase } from "../lib/supabase";
 const USER_STORAGE_KEY = "opt01_user_v1";
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 const TELEGRAM_BOT_TOKEN = import.meta.env.VITE_TELEGRAM_BOT_TOKEN || "";
@@ -35,14 +42,14 @@ emailLabel: "Email",
 emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Телефон",
 phonePh: "+996 700 855 307",
-contactLabel: "Телефон или Email",
-contactPh: "+996 XXX XXX XXX или email",
+contactLabel: "Email",
+contactPh: "alishakubanychbekova07@gmail.com",
 passwordLabel: "Пароль",
 passwordPh: "Введите пароль",
 showPass: "Показать",
 hidePass: "Скрыть",
 forgotPassword: "Забыли пароль?",
-resetNotice: "Инструкция по восстановлению отправлена на указанный контакт.",
+resetNotice: "Инструкция по восстановлению отправлена на указанный email.",
 loginBtn: "Войти",
 registerBtn: "Зарегистрироваться",
 googleBtn: "Войти через Google",
@@ -84,6 +91,9 @@ installDesc: "Установите приложение для быстрого 
 installBtn: "Установить",
 installDone: "Ярлык добавлен в сохранённые настройки браузера.",
 settingsSaved: "Данные профиля обновлены.",
+authRequiredEmail: "Для входа через Supabase укажите корректный Email.",
+registerConfirmHint:
+"Аккаунт создан. Если включено подтверждение почты в Supabase, проверьте входящие.",
 },
 kg: {
 back: "Артка",
@@ -97,14 +107,14 @@ emailLabel: "Email",
 emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Телефон",
 phonePh: "+996 700 855 307",
-contactLabel: "Телефон же Email",
-contactPh: "+996 XXX XXX XXX же email",
+contactLabel: "Email",
+contactPh: "alishakubanychbekova07@gmail.com",
 passwordLabel: "Сырсөз",
 passwordPh: "Сырсөздү жазыңыз",
 showPass: "Көрсөтүү",
 hidePass: "Жашыруу",
 forgotPassword: "Сырсөздү унуттуңузбу?",
-resetNotice: "Калыбына келтирүү маалыматы көрсөтүлгөн байланышка жөнөтүлдү.",
+resetNotice: "Калыбына келтирүү маалыматы көрсөтүлгөн email'ге жөнөтүлдү.",
 loginBtn: "Кирүү",
 registerBtn: "Катталуу",
 googleBtn: "Google аркылуу кирүү",
@@ -114,8 +124,7 @@ useAnotherAccount: "Башка аккаунтту колдонуу",
 googleContinueBtn: "Улантуу",
 cancelBtn: "Жабуу",
 noAccount: "Аккаунтуңуз жокпу?",
-toRegister: "Катталуу",
-hasAccount: "Аккаунтуңуз барбы?",
+toRegister: "Катталуу",hasAccount: "Аккаунтуңуз барбы?",
 toLogin: "Кирүү",
 profileTitle: "Профиль",
 roleBuyer: "Сатып алуучу",
@@ -146,6 +155,9 @@ installDesc: "Тез кирүү үчүн тиркемени орнотуңуз",
 installBtn: "Орнотуу",
 installDone: "Маалымат сакталды.",
 settingsSaved: "Профиль маалыматтары жаңыртылды.",
+authRequiredEmail: "Supabase аркылуу кирүү үчүн туура Email жазыңыз.",
+registerConfirmHint:
+"Аккаунт түзүлдү. Почтаны тастыктоо күйгүзүлгөн болсо, почтаңызды текшериңиз.",
 },
 en: {
 back: "Back",
@@ -159,14 +171,14 @@ emailLabel: "Email",
 emailPh: "alishakubanychbekova07@gmail.com",
 phoneLabel: "Phone",
 phonePh: "+996 700 855 307",
-contactLabel: "Phone or Email",
-contactPh: "+996 XXX XXX XXX or email",
+contactLabel: "Email",
+contactPh: "alishakubanychbekova07@gmail.com",
 passwordLabel: "Password",
 passwordPh: "Enter password",
 showPass: "Show",
 hidePass: "Hide",
 forgotPassword: "Forgot password?",
-resetNotice: "Recovery instructions have been sent to your contact.",
+resetNotice: "Recovery instructions have been sent to your email.",
 loginBtn: "Sign in",
 registerBtn: "Sign up",
 googleBtn: "Continue with Google",
@@ -208,6 +220,9 @@ installDesc: "Install the app for quick access",
 installBtn: "Install",
 installDone: "Quick access note saved.",
 settingsSaved: "Profile details updated.",
+authRequiredEmail: "Please enter a valid email for Supabase sign-in.",
+registerConfirmHint:
+"Account created. If email confirmation is enabled in Supabase, check your inbox.",
 },
 };
 
@@ -309,10 +324,13 @@ setInternalUser(resolved);
 const [mode, setMode] = useState("login");
 const [name, setName] = useState("");
 const [contact, setContact] = useState("");
+const [phoneInput, setPhoneInput] = useState("");
 const [password, setPassword] = useState("");
 const [showPassword, setShowPassword] = useState(false);
 const [resetSent, setResetSent] = useState(false);
 const [authError, setAuthError] = useState("");
+const [authNotice, setAuthNotice] = useState("");
+const [isSubmitting, setIsSubmitting] = useState(false);
 
 const [googleModalOpen, setGoogleModalOpen] = useState(false);
 const [customGoogleMode, setCustomGoogleMode] = useState(false);
@@ -342,22 +360,27 @@ localStorage.removeItem(USER_STORAGE_KEY);
 } catch {}
 }, [user]);
 const applyLoggedInUser = (profile) => {
-const normalizedEmail = (
+const normalizedEmail = String(
 profile.email || "alishakubanychbekova07@gmail.com"
 )
 .trim()
 .toLowerCase();
+const displayName = profile.full_name ||  profile.name || "Alisha";
 const fullProfile = {
 ...profile,
+name: displayName,
+full_name: displayName,
 email: normalizedEmail,
+phone: profile.phone || "+996 700 855 307",
 role: resolveRole(normalizedEmail, profile.role),
 };
 setUser(fullProfile);
-setDraftName(fullProfile.name || "");
-setDraftEmail(fullProfile.email || "");
-setDraftPhone(fullProfile.phone || "");
+setDraftName(fullProfile.name);
+setDraftEmail(fullProfile.email);
+setDraftPhone(fullProfile.phone);
 setPhoneError("");
 setAuthError("");
+setAuthNotice("");
 setActiveSubTab("overview");
 setIsEditing(false);
 setGoogleModalOpen(false);
@@ -371,16 +394,59 @@ setResetSent(false);
 useEffect(() => {
 if (!GOOGLE_CLIENT_ID || user) return;
 
-const handleCredentialResponse = (response) => {
-  if (!response?.credential) return;
-  const payload = decodeJwtPayload(response.credential);
-  if (!payload) return;
+const handleCredentialResponse = async (response) => {
+if (!response?.credential) return;
+
+if (supabase) {
+const { data, error } = await supabase.auth.signInWithIdToken({
+provider: "google",
+token: response.credential,
+});
+
+if (error) {
+  setAuthError(error.message);
+  return;
+}
+
+const authUser = data?.user;
+if (authUser) {
+  const dbProfile = await fetchProfile(authUser.id);
+  const email = (dbProfile?.email || authUser.email || "").toLowerCase();
+  const name =
+    dbProfile?.full_name ||
+    authUser.user_metadata?.full_name ||
+    authUser.user_metadata?.name ||
+    "Google User";
+
+  await upsertProfile(authUser.id, {
+    email,
+    full_name: name,
+    phone: dbProfile?.phone || "+996 700 855 307",
+    role: resolveRole(email, dbProfile?.role),
+  });
 
   applyLoggedInUser({
+    id: authUser.id,
+    email,
+    name,
+    phone: dbProfile?.phone || "+996 700 855 307",
+    picture: authUser.user_metadata?.avatar_url || "",
+    role: resolveRole(email, dbProfile?.role),
+    provider: "google",
+  });
+  return;
+}
+}
+
+const payload = decodeJwtPayload(response.credential);
+  if (!payload) return;
+  const email = String(payload.email || "").trim().toLowerCase();
+  applyLoggedInUser({
     name: payload.name || payload.given_name || "Google User",
-    email: payload.email || "",
+    email,
     phone: "+996 700 855 307",
     picture: payload.picture || "",
+    role: resolveRole(email),
     provider: "google",
   });
 };
@@ -412,7 +478,8 @@ const existingScript = document.querySelector(
 );
 if (existingScript) {
   existingScript.addEventListener("load", initGoogle);
-  return () => existingScript.removeEventListener("load", initGoogle);}
+  return () => existingScript.removeEventListener("load", initGoogle);
+}
 
 const script = document.createElement("script");
 script.src = "https://accounts.google.com/gsi/client";
@@ -421,40 +488,127 @@ script.defer = true;
 script.onload = initGoogle;
 document.head.appendChild(script);
 }, [user]);
-const buildUserProfile = (rawName, rawContact) => {
-const clean = rawContact.trim();
-const isEmail = clean.includes("@");
-const fallbackName = isEmail ? clean.split("@")[0] : clean;
-const email = isEmail ? clean : "alishakubanychbekova07@gmail.com";
-return {
-name: (rawName || fallbackName ||  "Alisha").trim(),
-email,
-phone: !isEmail && clean ? clean : "+996 700 855 307",
-role: resolveRole(email),
-};
-};
 
-const handleAuthSubmit = (e) => {
+const handleAuthSubmit = async (e) => {
 e.preventDefault();
 setAuthError("");
-const cleanContact = contact.trim();
-if (!cleanContact || !password.trim()) return;
+setAuthNotice("");
 
-if (!cleanContact.includes("@")) {
-  const err = validatePhoneValue(cleanContact, t);
-  if (err) {
-    setAuthError(err);
+const email = contact.trim().toLowerCase();
+if (!email || !email.includes("@")) {
+  setAuthError(t.authRequiredEmail);
+  return;
+}
+if (!password.trim()) return;
+
+if (mode === "register" && phoneInput.trim()) {
+  const phoneErr = validatePhoneValue(phoneInput, t);
+  if (phoneErr) {
+    setAuthError(phoneErr);
     return;
   }
 }
 
-applyLoggedInUser(buildUserProfile(name, cleanContact));
+if (!supabase) {
+  const fallbackName = (name || email.split("@")[0] || "Alisha").trim();
+  applyLoggedInUser({
+    name: fallbackName,
+    email,
+    phone: phoneInput.trim() || "+996 700 855 307",
+    role: resolveRole(email),
+  });
+  return;
+}
+
+setIsSubmitting(true);
+try {
+  if (mode === "register") {
+    const cleanName = (name || email.split("@")[0] || "Alisha").trim();
+    const cleanPhone = phoneInput.trim() || "+996 700 855 307";
+    const data = await signUpWithProfile({
+      email,
+      password,
+      fullName: cleanName,
+      phone: cleanPhone,
+    });
+
+    if (data?.user?.id) {
+      try {
+        await upsertProfile(data.user.id, {
+          email,
+          full_name: cleanName,
+          phone: cleanPhone,
+          role: resolveRole(email),
+        });
+      } catch {}
+    }
+
+    if (data?.session?.user) {
+      const profile = await fetchProfile(data.session.user.id);
+      applyLoggedInUser({
+        id: data.session.user.id,
+        email,
+        name: profile?.full_name || cleanName,
+        phone: profile?.phone || cleanPhone,
+        role: profile?.role || resolveRole(email),
+      });
+    } else {
+      setAuthNotice(t.registerConfirmHint);
+      setMode("login");
+    }
+  } else {
+    const { authUser, profile } = await signInWithProfile(email, password);
+    const dbProfile =
+      profile || (authUser?.id ? await fetchProfile(authUser.id) : null);
+
+    applyLoggedInUser({
+      id: authUser?.id,
+      email: dbProfile?.email || authUser?.email || email,
+      name:
+        dbProfile?.full_name ||
+        authUser?.user_metadata?.full_name ||
+        email.split("@")[0],
+      phone:
+        dbProfile?.phone ||
+        authUser?.user_metadata?.phone ||
+        "+996 700 855 307",
+      role: dbProfile?.role || resolveRole(email),
+    });
+  }
+} catch (err) {
+  setAuthError(err?.message || "Ошибка авторизации");
+} finally {
+  setIsSubmitting(false);
+}
+};
+
+const handleForgotPassword = async () => {
+setAuthError("");
+setResetSent(false);
+const email = contact.trim().toLowerCase();
+if (!email || !email.includes("@")) {
+setAuthError(t.authRequiredEmail);
+return;
+}
+
+if (supabase) {
+  try {
+    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+  } catch (err) {
+    setAuthError(err?.message || "Не удалось отправить письмо");
+    return;
+  }
+}
+setResetSent(true);
 };
 
 const handleSelectGoogleAccount = (acc) => {
 applyLoggedInUser({
-name: acc.name,
-email: acc.email,
+name: acc.name,email: acc.email,
 phone: acc.phone || "+996 700 855 307",
 provider: "google-demo",
 });
@@ -462,8 +616,8 @@ provider: "google-demo",
 
 const handleCustomGoogleSubmit = (e) => {
 e.preventDefault();
-const enteredEmail = customGoogleEmail.trim();
-if (!enteredEmail) return;
+const  enteredEmail  = customGoogleEmail.trim();
+if  (!enteredEmail) return;
 const derivedName =
 customGoogleName.trim() || enteredEmail.split("@")[0] || "Google User";
 applyLoggedInUser({
@@ -474,12 +628,16 @@ provider: "google-demo",
 });
 };
 
-const handleLogout = () => {
+const handleLogout = async () => {
+try {
+await signOutUser();
+} catch {}
 setUser(null);
 setMode("login");
 setPassword("");
 setResetSent(false);
 setAuthError("");
+setAuthNotice("");
 setIsEditing(false);
 setSavedNotice("");
 setTgStatus(null);
@@ -501,20 +659,40 @@ setDraftPhone(val);
 setPhoneError(validatePhoneValue(val, t));
 };
 
-const handleSaveProfile = (e) => {
+const handleSaveProfile = async (e) => {
 e.preventDefault();
 const err = validatePhoneValue(draftPhone, t);
 if (err) {
 setPhoneError(err);
 return;
 }
+
 const updatedEmail = (draftEmail.trim() || user.email).toLowerCase();
+const updatedName = draftName.trim() || user.name;
+const updatedPhone = draftPhone.trim() || user.phone;
+const updatedRole = resolveRole(updatedEmail, user.role);
+
+if (supabase && user?.id) {
+  try {
+    await upsertProfile(user.id, {
+      email: updatedEmail,
+      full_name: updatedName,
+      phone: updatedPhone,
+      role: updatedRole,
+    });
+  } catch (saveErr) {
+    setPhoneError(saveErr?.message || "Не удалось сохранить профиль в БД");
+    return;
+  }
+}
+
 const updated = {
-...user,
-name: draftName.trim() || user.name,
-email: updatedEmail,
-phone: draftPhone.trim() || user.phone,
-role: resolveRole(updatedEmail, user.role),
+  ...user,
+  name: updatedName,
+  full_name: updatedName,
+  email: updatedEmail,
+  phone: updatedPhone,
+  role: updatedRole,
 };
 setUser(updated);
 setIsEditing(false);
@@ -578,7 +756,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               type="button"
               className="account-menu-item"
               onClick={() =>
-                onGoToNotifications? onGoToNotifications()
+                onGoToNotifications
+                  ? onGoToNotifications()
                   : setActiveSubTab("overview")
               }
             >
@@ -596,8 +775,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 startEditing();
               }}
             >
-              <span>03</span>
-              <span>{t.navSettings}</span>
+              <span>03</span><span>{t.navSettings}</span>
             </button>
 
             <button
@@ -710,7 +888,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <label className="auth-label">{t.emailLabel}</label>
                 <input
                   type="email"
-                  className="auth-input"value={draftEmail}
+                  className="auth-input"
+                  value={draftEmail}
                   onChange={(e) => setDraftEmail(e.target.value)}
                 />
               </div>
@@ -724,9 +903,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   onChange={handleDraftPhoneChange}
                 />
                 {phoneError && <p className="auth-error">{phoneError}</p>}
-              </div>
-
-              <div className="profile-edit-actions">
+              </div><div className="profile-edit-actions">
                 <button type="submit" className="auth-submit-btn">
                   {t.saveProfile}
                 </button>
@@ -824,20 +1001,32 @@ onClick={() => (onBack ? onBack() : window.history.back())}
             </p>
           </div>
 
-          <form className="auth-form" onSubmit={handleAuthSubmit}></form>{mode === "register" && (
-              <div className="auth-field">
-                <label className="auth-label">
-                  {t.nameLabel} <span className="auth-req">*</span>
-                </label>
-                <input
-                  type="text"
-                  className="auth-input"
-                  placeholder={t.namePh}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-              </div>
+          <form className="auth-form" onSubmit={handleAuthSubmit}>
+            {mode === "register" && (
+              <>
+                <div className="auth-field">
+                  <label className="auth-label">
+                    {t.nameLabel} <span className="auth-req">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="auth-input"
+                    placeholder={t.namePh}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                  />
+                </div><div className="auth-field">
+                  <label className="auth-label">{t.phoneLabel}</label>
+                  <input
+                    type="tel"
+                    className="auth-input"
+                    placeholder={t.phonePh}
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(e.target.value)}
+                  />
+                </div>
+              </>
             )}
 
             <div className="auth-field">
@@ -845,7 +1034,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 {t.contactLabel} <span className="auth-req">*</span>
               </label>
               <input
-                type="text"
+                type="email"
                 className="auth-input"
                 placeholder={t.contactPh}
                 value={contact}
@@ -885,7 +1074,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   <button
                     type="button"
                     className="auth-link-btn"
-                    onClick={() => setResetSent(true)}
+                    onClick={handleForgotPassword}
                   >
                     {t.forgotPassword}
                   </button>
@@ -895,12 +1084,19 @@ onClick={() => (onBack ? onBack() : window.history.back())}
               {resetSent && <p className="auth-notice">{t.resetNotice}</p>}
             </div>
 
+            {authNotice && <p className="profile-saved-note">{authNotice}</p>}
             {authError && <p className="auth-error">{authError}</p>}
 
-            <button type="submit" className="auth-submit-btn">
+            <button
+              type="submit"
+              className="auth-submit-btn"
+              disabled={isSubmitting}
+            >
               {mode === "login" ? t.loginBtn : t.registerBtn}
             </button>
-{GOOGLE_CLIENT_ID ? (
+          </form>
+
+          {GOOGLE_CLIENT_ID ? (
             <div
               ref={googleBtnContainerRef}
               className="google-gsi-button-wrap"
@@ -930,6 +1126,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                     setMode("register");
                     setResetSent(false);
                     setAuthError("");
+                    setAuthNotice("");
                   }}
                 >
                   {t.toRegister}
@@ -940,11 +1137,11 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <span>{t.hasAccount}</span>
                 <button
                   type="button"
-                  className="auth-link-btn is-bold"
-                  onClick={() => {
+                  className="auth-link-btn is-bold"onClick={() => {
                     setMode("login");
                     setResetSent(false);
                     setAuthError("");
+                    setAuthNotice("");
                   }}
                 >
                   {t.toLogin}
@@ -1023,7 +1220,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 >
                   <span className="google-acc-avatar">
                     {acc.name.slice(0, 1).toUpperCase()}
-                  </span><span className="google-acc-text">
+                  </span>
+                  <span className="google-acc-text">
                     <strong className="google-acc-name">{acc.name}</strong>
                     <span className="google-acc-email">{acc.email}</span>
                   </span>

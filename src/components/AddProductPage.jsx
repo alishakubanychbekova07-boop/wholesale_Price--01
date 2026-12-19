@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import './AddProductPage.css'
+import "./AddProductPage.css";
 
 const TEXT = {
 ru: {
@@ -8,14 +8,13 @@ deniedTitle: "Доступ запрещён",
 deniedDesc: "Добавлять товары может только администратор.",
 toProfile: "Перейти в профиль",
 title: "Добавление товара",
-subtitle: "Новый товар сразу сохранится в локальном каталоге",
+subtitle: "Новый товар сохранится в общей базе и появится у всех пользователей",
 nameLabel: "Название товара",
 namePh: "Например: Сыворотка с витамином C (опт)",
 categoryLabel: "Категория",
-catSkincare: "Уход за кожей",
-catMakeup: "Макияж",
-catPerfume: "Парфюмерия",
+catCosmetics: "Косметика",
 catHome: "Для дома",
+catSoap: "Мыломойка",
 priceLabel: "Оптовая цена (сом)",
 pricePh: "Например: 450",
 stockLabel: "Количество / остаток (шт.)",
@@ -25,9 +24,11 @@ imagePh: "https://... или оставьте пустым",
 descLabel: "Описание",
 descPh: "Краткое описание товара и условий опта",
 submitBtn: "Сохранить товар",
+savingBtn: "Сохранение...",
 savedMsg: "Товар добавлен и сохранён.",
 errName: "Введите название товара.",
 errPrice: "Укажите корректную положительную цену.",
+errSave: "Не удалось сохранить товар. Проверьте подключение и права в базе.",
 },
 kg: {
 back: "Админ панелге кайтуу",
@@ -35,14 +36,13 @@ deniedTitle: "Кирүүгө тыюу салынган",
 deniedDesc: "Товар кошуу укугу администратордо гана бар.",
 toProfile: "Профилге өтүү",
 title: "Товар кошуу",
-subtitle: "Жаңы товар каталогго сакталат",
+subtitle: "Жаңы товар жалпы базага сакталып, баарына көрүнөт",
 nameLabel: "Товардын аталышы",
 namePh: "Мисалы: С витаминдүү сыворотка (дүң)",
 categoryLabel: "Категория",
-catSkincare: "Териге кам көрүү",
-catMakeup: "Макияж",
-catPerfume: "Парфюмерия",
+catCosmetics: "Косметика",
 catHome: "Үй үчүн",
+catSoap: "Самын-жуугуч",
 priceLabel: "Дүң баасы (сом)",
 pricePh: "Мисалы: 450",
 stockLabel: "Саны / калдыгы (дана)",
@@ -52,9 +52,11 @@ imagePh: "https://... же бош калтырыңыз",
 descLabel: "Сүрөттөмөсү",
 descPh: "Товар жана дүң шарттары тууралуу кыскача маалымат",
 submitBtn: "Товарды сактоо",
+savingBtn: "Сакталууда...",
 savedMsg: "Товар кошулду жана сакталды.",
 errName: "Товардын аталышын жазыңыз.",
 errPrice: "Туура бааны көрсөтүңүз.",
+errSave: "Товарды сактоо мүмкүн болгон жок. Базаны текшериңиз.",
 },
 en: {
 back: "Back to admin",
@@ -62,14 +64,13 @@ deniedTitle: "Access denied",
 deniedDesc: "Only an administrator can add new products.",
 toProfile: "Go to profile",
 title: "Add product",
-subtitle: "The new item is saved directly to local catalog storage",
+subtitle: "The new item is saved to the shared database for all users",
 nameLabel: "Product title",
 namePh: "e.g. Vitamin C Serum (Wholesale)",
 categoryLabel: "Category",
-catSkincare: "Skincare",
-catMakeup: "Makeup",
-catPerfume: "Perfumery",
-catHome: "Home",
+catCosmetics: "Cosmetics",
+catHome: "For home",
+catSoap: "Household",
 priceLabel: "Wholesale price (som)",
 pricePh: "e.g. 450",
 stockLabel: "Stock quantity (pcs)",
@@ -79,9 +80,11 @@ imagePh: "https://... or leave empty",
 descLabel: "Description",
 descPh: "Short product description and wholesale notes",
 submitBtn: "Save product",
+savingBtn: "Saving...",
 savedMsg: "Product added and saved.",
 errName: "Please enter a product title.",
 errPrice: "Please enter a valid positive price.",
+errSave: "Failed to save product. Check database connection and permissions.",
 },
 };
 
@@ -96,11 +99,12 @@ const t = TEXT[lang] || TEXT.ru;
 const isAdmin = user?.role === "admin";
 
 const [productName, setProductName] = useState("");
-const [category, setCategory] = useState("skincare");
+const [category, setCategory] = useState("cosmetics");
 const [price, setPrice] = useState("");
 const [stock, setStock] = useState("10");
 const [imageUrl, setImageUrl] = useState("");
 const [description, setDescription] = useState("");
+const [submitting, setSubmitting] = useState(false);
 const [errorMsg, setErrorMsg] = useState("");
 const [successMsg, setSuccessMsg] = useState("");
 
@@ -138,7 +142,7 @@ onClick={handleBack}
 );
 }
 
-const handleSubmit = (e) => {
+const handleSubmit = async (e) => {
 e.preventDefault();
 setErrorMsg("");
 setSuccessMsg("");
@@ -150,37 +154,52 @@ const numericStock = Math.max(1, Number(stock) || 1);
 if (!cleanTitle) {
   setErrorMsg(t.errName);
   return;
-}if (!numericPrice || numericPrice <= 0) {
+}
+if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
   setErrorMsg(t.errPrice);
   return;
 }
 
+const cleanImage = imageUrl.trim();
+const cleanDesc = description.trim();
+
 const newProduct = {
-  id: `custom-${Date.now()}`,
   name: cleanTitle,
   title: {
     ru: cleanTitle,
     kg: cleanTitle,
     en: cleanTitle,
   },
+  title_ru: cleanTitle,
+  title_kg: cleanTitle,
+  title_en: cleanTitle,
   category,
   price: numericPrice,
   stock: numericStock,
-  image: imageUrl.trim(),
-  description: description.trim(),
+  in_stock: numericStock > 0,
+  image: cleanImage || null,
+  image_url: cleanImage || null,
+  description: cleanDesc,
   isCustom: true,
 };
 
-if (onAddProduct) {
-  onAddProduct(newProduct);
+try {
+  setSubmitting(true);
+  if (onAddProduct) {
+    await onAddProduct(newProduct);
+  }
+  setProductName("");
+  setPrice("");
+  setStock("10");
+  setImageUrl("");
+  setDescription("");
+  setSuccessMsg(t.savedMsg);
+} catch (err) {
+  console.error("Failed to save product:", err);
+  setErrorMsg(err?.message || t.errSave);
+} finally {
+  setSubmitting(false);
 }
-
-setProductName("");
-setPrice("");
-setStock("10");
-setImageUrl("");
-setDescription("");
-setSuccessMsg(t.savedMsg);
 };
 
 return (
@@ -192,7 +211,7 @@ type="button"
 className="admin-secondary-btn"
 onClick={handleBack}
 >
-← {t.back}
+{"← " + t.back}
 </button>
 </div>
 
@@ -221,10 +240,9 @@ onClick={handleBack}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              <option value="skincare">{t.catSkincare}</option>
-              <option value="makeup">{t.catMakeup}</option>
-              <option value="perfume">{t.catPerfume}</option>
+              <option value="cosmetics">{t.catCosmetics}</option>
               <option value="home">{t.catHome}</option>
+              <option value="soap">{t.catSoap}</option>
             </select>
           </div>
 
@@ -276,14 +294,17 @@ onClick={handleBack}
             placeholder={t.descPh}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-          />
-        </div>
+          /></div>
 
         {errorMsg && <p className="admin-error">{errorMsg}</p>}
         {successMsg && <p className="admin-success">{successMsg}</p>}
 
-        <button type="submit" className="admin-primary-btn">
-          {t.submitBtn}
+        <button
+          type="submit"
+          className="admin-primary-btn"
+          disabled={submitting}
+        >
+          {submitting ? t.savingBtn : t.submitBtn}
         </button>
       </form>
     </div>

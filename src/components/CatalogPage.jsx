@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import "./CatalogPage.css";
+import { fetchProducts } from "../lib/db";
 import AirBrushImg from "../assets/AirBrush.webp";
 import AoronImg from "../assets/AORON.webp";
 import AnuaFoamImg from "../assets/anua-cleansing-foam.webp";
@@ -7,7 +8,7 @@ import CosmeticBagImg from "../assets/image.webp";
 import ProductImg2 from "../assets/images (2).jpg";
 import ProductImg3 from "../assets/images (3).jpg";
 
-const textByLang = {
+const TEXT_BY_LANG = {
 ru: {
 back: "Назад",
 label: "КАТЕГОРИЯ",
@@ -25,6 +26,8 @@ outOfStock: "Нет в наличии",
 toCart: "В корзину",
 added: "В корзине",
 empty: "Ничего не найдено",
+loading: "Загрузка товаров...",
+loadError: "Не удалось загрузить товары из базы. Показан локальный каталог.",
 currency: "сом",
 badges: { ХИТ: "ХИТ", НОВИНКА: "НОВИНКА" },
 categories: [
@@ -50,6 +53,8 @@ outOfStock: "Жок",
 toCart: "Себетке",
 added: "Себетте",
 empty: "Эч нерсе табылган жок",
+loading: "Товарлар жүктөлүүдө...",
+loadError: "Базадан жүктөө мүмкүн болгон жок. Жергиликтүү тизме көрсөтүлдү.",
 currency: "сом",
 badges: { ХИТ: "ХИТ", НОВИНКА: "ЖАҢЫ" },
 categories: [
@@ -75,6 +80,8 @@ outOfStock: "Out of stock",
 toCart: "Add to cart",
 added: "In cart",
 empty: "Nothing found",
+loading: "Loading products...",
+loadError: "Failed to load products from database. Showing fallback list.",
 currency: "KGS",
 badges: { ХИТ: "HIT", НОВИНКА: "NEW" },
 categories: [
@@ -85,9 +92,18 @@ categories: [
 },
 };
 
-const BRANDS = ["ANUA", "AIR BRUSH", "ALOBON", "ARIUL", "BELITA"];
+const FALLBACK_BRANDS = ["ANUA", "AIR BRUSH", "ALOBON", "ARIUL", "BELITA"];
 
-const PRODUCTS = [
+const FALLBACK_IMAGES = [
+AirBrushImg,
+AoronImg,
+AnuaFoamImg,
+CosmeticBagImg,
+ProductImg2,
+ProductImg3,
+];
+
+const FALLBACK_PRODUCTS = [
 {
 id: 1,
 category: "cosmetics",
@@ -148,8 +164,7 @@ image: CosmeticBagImg,
 id: 5,
 category: "soap",
 brand: "ARIUL",
-title: {
-ru: "Очищающая пенка Ariul Daily Care",
+title: {ru: "Очищающая пенка Ariul Daily Care",
 kg: "Ariul Daily Care тазалоочу көбүгү",
 en: "Ariul Daily Care Cleansing Foam",
 },
@@ -174,8 +189,40 @@ image: ProductImg3,
 },
 ];
 
-function getFavId(entry) {return typeof entry === "object" && entry !== null
-? entry.id ?? entry.productId
+function normalizeDbProduct(row, index) {
+const badge =
+row.badge != null
+? row.badge
+: row.discount_percent > 0
+? "-" + row.discount_percent + "%"
+: row.is_promo
+? "ХИТ"
+: null;
+
+return {
+id: row.id,
+category: row.category || "cosmetics",
+brand: row.brand || "",
+title: {
+ru: row.title_ru || row.title_en || row.title_kg || "",
+kg: row.title_kg || row.title_ru || row.title_en || "",
+en: row.title_en || row.title_ru || row.title_kg || "",
+},
+price: Number(row.price) || 0,
+oldPrice: row.old_price != null ? row.old_price : null,
+discountPercent: row.discount_percent || 0,
+isPromo: Boolean(row.is_promo),
+badge: badge,
+inStock: row.in_stock !== false,
+image: row.image_url || FALLBACK_IMAGES[index % FALLBACK_IMAGES.length],
+};
+}
+
+function getEntryId(entry) {
+return typeof entry === "object" && entry !== null
+? entry.id != null
+? entry.id
+: entry.productId
 : entry;
 }
 
@@ -188,6 +235,10 @@ onCartChange,
 favorites: controlledFavorites,
 onToggleFavorite,
 }) {
+const [products, setProducts] = useState([]);
+const [loading, setLoading] = useState(true);
+const [errorMsg, setErrorMsg] = useState("");
+
 const [cat, setCat] = useState(null);
 const [brands, setBrands] = useState([]);
 const [search, setSearch] = useState(searchQuery);
@@ -196,18 +247,51 @@ const [localFavs, setLocalFavs] = useState([]);
 const [localCart, setLocalCart] = useState([]);
 
 const cart = Array.isArray(controlledCart) ? controlledCart : localCart;
-const favs = Array.isArray(controlledFavorites)
-? controlledFavorites
-: localFavs;
+const favs = Array.isArray(controlledFavorites) ? controlledFavorites : localFavs;
+const t = TEXT_BY_LANG[lang] || TEXT_BY_LANG.ru;
 
 useEffect(() => {
 setSearch(searchQuery);
 }, [searchQuery]);
 
-const t = textByLang[lang] || textByLang.ru;
+useEffect(() => {
+let active = true;
+
+async function loadProducts() {
+  setLoading(true);
+  setErrorMsg("");
+  try {
+    const rows = await fetchProducts();
+    if (!active) return;
+
+    if (Array.isArray(rows) && rows.length > 0) {
+      setProducts(rows.map(normalizeDbProduct));
+    } else {
+      setProducts(FALLBACK_PRODUCTS);
+    }
+  } catch (err) {
+    console.error("Failed to fetch products from Supabase:", err);
+    if (!active) return;
+    setErrorMsg(TEXT_BY_LANG[lang]?.loadError || TEXT_BY_LANG.ru.loadError);
+    setProducts(FALLBACK_PRODUCTS);
+  } finally {
+    if (active) setLoading(false);
+  }
+}
+
+loadProducts();
+return () => {
+  active = false;
+};
+}, [lang]);
+
+const availableBrands = useMemo(() => {
+const fromDb = products.map((p) => p.brand).filter(Boolean);
+return fromDb.length ? Array.from(new Set(fromDb)) : FALLBACK_BRANDS;
+}, [products]);
 
 const toggle = (list, setList, val) => {
-setList(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
+setList(list.includes(val) ? list.filter((x) => x !== val) : list.concat(val));
 };
 
 const handleToggleFav = (item) => {
@@ -224,18 +308,27 @@ if (onToggleFavorite) {
 }
 
 setLocalFavs((prev) => {
-  const exists = prev.some((entry) => getFavId(entry) === item.id);
+  const exists = prev.some((entry) => String(getEntryId(entry)) === String(item.id));
   if (exists) {
-    return prev.filter((entry) => getFavId(entry) !== item.id);
+    return prev.filter((entry) => String(getEntryId(entry)) !== String(item.id));
   }
-  return [...prev, payload];
+  return prev.concat(payload);
 });
 };
 
-const handleToggleCart = (productId) => {
-const nextCart = cart.includes(productId)
-? cart.filter((x) => x !== productId)
-: [...cart, productId];
+const handleToggleCart = (item) => {
+const exists = cart.some((entry) => String(getEntryId(entry)) === String(item.id));
+const payload = {
+id: item.id,
+qty: 1,
+price: Number(item.price) || 0,
+brand: item.brand || "Opt01",
+name: item.title,
+};
+
+const nextCart = exists
+  ? cart.filter((entry) => String(getEntryId(entry)) !== String(item.id))
+  : cart.concat(payload);
 
 if (!Array.isArray(controlledCart)) {
   setLocalCart(nextCart);
@@ -243,9 +336,7 @@ if (!Array.isArray(controlledCart)) {
 if (onCartChange) {
   onCartChange(nextCart);
 }
-};
-
-const handleResetAll = () => {
+};const handleResetAll = () => {
 setCat(null);
 setBrands([]);
 setSearch("");
@@ -260,15 +351,17 @@ window.history.back();
 }
 };
 
-const items = PRODUCTS.filter((p) => {
+const items = products
+.filter((p) => {
 const q = search.trim().toLowerCase();
 const okCat = !cat || p.category === cat;
 const okBrand = !brands.length || brands.includes(p.brand);
-const titleText = (p.title[lang] || p.title.ru || "").toLowerCase();
+const titleText = (p.title?.[lang] ||  p.title?.ru || "").toLowerCase();
 const okSearch =
-!q || titleText.includes(q) ||  p.brand.toLowerCase().includes(q);
+!q || titleText.includes(q) || (p.brand || "").toLowerCase().includes(q);
 return okCat && okBrand && okSearch;
-}).sort((a, b) => {
+})
+.sort((a, b) => {
 if (sort === "cheap") return a.price - b.price;
 if (sort === "expensive") return b.price - a.price;
 return 0;
@@ -286,7 +379,7 @@ return (
         <button
           key={c.id}
           type="button"
-          className={`top-cat-card ${cat === c.id ? "active" : ""}`}
+          className={"top-cat-card " + (cat === c.id ? "active" : "")}
           onClick={() => setCat(cat === c.id ? null : c.id)}
         >
           <div className="top-cat-label">{t.label}</div>
@@ -321,7 +414,7 @@ return (
 
         <div className="filter-group">
           <div className="filter-title">{t.brandFilter}</div>
-          {BRANDS.map((b) => (
+          {availableBrands.map((b) => (
             <label key={b} className="check-row">
               <input
                 type="checkbox"
@@ -333,11 +426,8 @@ return (
           ))}
         </div>
 
-        {(cat ||  brands.length > 0 || search) && (<button
-            type="button"
-            className="reset-btn"
-            onClick={handleResetAll}
-          >
+        {(cat || brands.length > 0 || search) && (
+          <button type="button" className="reset-btn" onClick={handleResetAll}>
             {t.reset}
           </button>
         )}
@@ -362,29 +452,38 @@ return (
           </select>
         </div>
 
-        {!items.length ? (
+        {errorMsg && <div className="catalog-notice">{errorMsg}</div>}
+
+        {loading ? (
+          <div className="catalog-empty">{t.loading}</div>
+        ) : !items.length ? (
           <div className="catalog-empty">{t.empty}</div>
         ) : (
           <div className="products-grid">
             {items.map((item) => {
-              const isFav = favs.some((entry) => getFavId(entry) === item.id);
-              const inCart = cart.includes(item.id);
-              const title = item.title[lang] || item.title.ru;
+              const isFav = favs.some(
+                (entry) => String(getEntryId(entry)) === String(item.id)
+              );
+              const inCart = cart.some(
+                (entry) => String(getEntryId(entry)) === String(item.id)
+              );
+              const title = item.title?.[lang] || item.title?.ru || "";
+
               return (
-                <article key={item.id} className="product-card">
-                  <div className="product-img-box">
+                <article key={item.id} className="product-card"><div className="product-img-box">
                     {item.badge && (
                       <span
-                        className={`product-badge ${
-                          item.badge === "НОВИНКА" ? "is-new" : ""
-                        }`}
+                        className={
+                          "product-badge " +
+                          (item.badge === "НОВИНКА" ? "is-new" : "")
+                        }
                       >
                         {t.badges[item.badge] || item.badge}
                       </span>
                     )}
                     <button
                       type="button"
-                      className={`fav-btn ${isFav ? "active" : ""}`}
+                      className={"fav-btn " + (isFav ? "active" : "")}
                       onClick={() => handleToggleFav(item)}
                     >
                       {isFav ? "♥" : "♡"}
@@ -399,17 +498,15 @@ return (
                       {item.price} {t.currency}
                     </div>
                     <div
-                      className={`product-stock ${
-                        item.inStock ? "in" : "out"
-                      }`}
+                      className={"product-stock " + (item.inStock ? "in" : "out")}
                     >
                       {item.inStock ? t.inStock : t.outOfStock}
                     </div>
                     <button
                       type="button"
-                      className={`add-cart-btn ${inCart ? "added" : ""}`}
+                      className={"add-cart-btn " + (inCart ? "added" : "")}
                       disabled={!item.inStock}
-                      onClick={() => handleToggleCart(item.id)}
+                      onClick={() => handleToggleCart(item)}
                     >
                       {inCart ? t.added : t.toCart}
                     </button>

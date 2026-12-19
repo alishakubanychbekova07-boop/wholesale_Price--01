@@ -15,6 +15,14 @@ import AdminPage from './components/AdminPage';
 import AddProductPage from './components/AddProductPage';
 import Footer from './components/Footer';
 import LogoSite from './assets/logo-site.jpg';
+import {fetchProfile} from './lib/auth';
+import { supabase } from './lib/supabase';
+import {
+fetchProducts,
+createProduct,
+updateProduct,
+deleteProduct,
+} from './lib/db';
 import './styles/responsive.css';
 
 const FAVORITES_KEY = 'opt01_favorites_v1';
@@ -34,13 +42,13 @@ const VALID_PANELS = [
 'addProduct',
 ];
 
-const sectionNames = {
+const SECTION_NAMES = {
 ru: ['Главная', 'Каталог', 'Бренды', 'Акции', 'Магазины', 'Доставка', 'О нас'],
 kg: ['Башкы бет', 'Каталог', 'Бренддер', 'Акциялар', 'Дүкөндөр', 'Жеткирүү', 'Биз жөнүндө'],
 en: ['Home', 'Catalog', 'Brands', 'Promotions', 'Shops', 'Delivery', 'About'],
 };
 
-const panelNames = {
+const PANEL_NAMES = {
 ru: {
 notifications: 'Уведомления',
 orders: 'Заказы',
@@ -80,6 +88,12 @@ return fallback;
 }
 }
 
+function writeJsonStorage(key, value) {
+try {
+localStorage.setItem(key, JSON.stringify(value));
+} catch {}
+}
+
 function readLang() {
 try {
 const saved = localStorage.getItem(LANG_KEY);
@@ -103,13 +117,65 @@ return { navIndex, panel };
 }
 
 function getItemId(entry) {
-return typeof entry === 'object' && entry !== null ? entry.id ?? entry.productId : entry;
+return typeof entry === 'object' && entry !== null
+? entry.id ?? entry.productId
+: entry;
 }
 function checkIsAdmin(user) {
 if (!user) return false;
 if (user.role === 'admin') return true;
 const email = String(user.email || '').trim().toLowerCase();
 return email === 'alisha@gmail.com' || email === 'admin@opt01.kg';
+}
+
+function mapDbRowToAppProduct(row) {
+const titleText = row.title_ru || row.title_en || row.title_kg || '';
+const stock = row.in_stock === false ? 0 : Number(row.stock ?? 1) || 1;
+return {
+id: row.id,
+name: titleText,
+title: {
+ru: row.title_ru || titleText,
+kg: row.title_kg || titleText,
+en: row.title_en || titleText,
+},
+title_ru: row.title_ru || titleText,
+title_kg: row.title_kg || titleText,
+title_en: row.title_en || titleText,
+category: row.category || 'cosmetics',
+brand: row.brand || '',
+price: Number(row.price) || 0,
+old_price: row.old_price ?? null,
+discount_percent: Number(row.discount_percent) || 0,
+is_promo: Boolean(row.is_promo),
+stock,
+in_stock: row.in_stock !== false,
+image: row.image_url || '',
+image_url: row.image_url || '',description: row.description || '',
+};
+}
+
+function buildProductPayload(product) {
+const titleRu = product.title_ru ||  product.title?.ru || product.name || '';
+const titleKg = product.title_kg || product.title?.kg || titleRu;
+const titleEn = product.title_en || product.title?.en ||  titleRu;
+const numericPrice = Number(product.price) || 0;
+const numericStock = Math.max(
+0,
+Number(product.stock ?? (product.in_stock === false ? 0 : 1)) || 0
+);
+
+return {
+category: product.category || 'cosmetics',
+brand: product.brand || 'Opt01',
+title_ru: titleRu,
+title_kg: titleKg,
+title_en: titleEn,
+price: numericPrice,
+in_stock: product.in_stock !== false && numericStock > 0,
+image_url: product.image_url || product.image || null,
+description: product.description || '',
+};
 }
 
 function App() {
@@ -131,17 +197,158 @@ const [customProducts, setCustomProducts] = useState(() => {
 const saved = readJsonStorage(CUSTOM_PRODUCTS_KEY, []);
 return Array.isArray(saved) ? saved : [];
 });
+const [reviews, setReviews] = useState([]);
 const [user, setUser] = useState(() => readJsonStorage(USER_KEY, null));
 
 const isAdmin = checkIsAdmin(user);
 
 useEffect(() => {
-try {
-localStorage.setItem(
-NAV_STATE_KEY,
-JSON.stringify({ navIndex: activeNavIndex, panel: activePanel })
-);
-} catch {}}, [activeNavIndex, activePanel]);
+if (!supabase) return;
+let active = true;
+
+async function loadSessionUser(session) {
+if (!active || !session?.user) return;
+
+const profile = await fetchProfile(session.user.id);
+if (!active) return;
+
+const fullName = profile?.full_name || session.user.user_metadata?.full_name || '';
+
+setUser({
+  id: session.user.id,
+  email: profile?.email || session.user.email || '',
+  full_name: fullName,
+  name: fullName,
+  phone: profile?.phone || session.user.user_metadata?.phone ||  '',
+  role: profile?.role || 'user',
+});
+}
+
+supabase.auth.getSession().then(({ data }) => {
+loadSessionUser(data?.session);
+});
+
+const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+if (session?.user) {
+loadSessionUser(session);
+} else {
+setUser(null);
+}
+});
+
+return () => {
+active = false;
+listener?.subscription?.unsubscribe();
+};
+}, []);
+
+useEffect(() => {
+let active = true;
+
+async function syncProductsFromDb() {
+  try {
+    const rows = await fetchProducts();
+    if (!active || !Array.isArray(rows)) return;
+    setCustomProducts(rows.map(mapDbRowToAppProduct));
+  } catch (err) {
+    console.error('Failed to sync products from Supabase:', err);
+  }
+}
+
+async function syncReviewsFromDb() {
+  if (!supabase) return;
+  try {
+    const { data, error } = await supabase
+      .from('reviews')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (!active || error || !Array.isArray(data)) return;
+    setReviews(data);
+  } catch (err) {
+    console.error('Failed to sync reviews from Supabase:', err);
+  }
+}
+
+syncProductsFromDb();
+syncReviewsFromDb();
+
+if (!supabase) {
+  return () => {
+    active = false;
+  };
+}
+
+const channel = supabase
+  .channel('shop-live-sync')
+  .on(
+    'postgres_changes',
+    { event: '*', schema: 'public', table: 'products' },
+    (payload) => {
+      if (!active) return;
+      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+        const mapped = mapDbRowToAppProduct(payload.new);
+        setCustomProducts((prev) => {
+          const exists = prev.some((item) => String(item.id) === String(mapped.id));
+          if (exists) {
+            return prev.map((item) =>
+              String(item.id) === String(mapped.id) ? mapped : item
+            );
+          }
+          return [mapped, ...prev];
+        });
+      } else if (payload.eventType === 'DELETE') {
+        const deletedId = payload.old?.id;
+        if (!deletedId) return;
+        setCustomProducts((prev) =>
+          prev.filter((item) => String(item.id) !== String(deletedId))
+        );
+      } else {
+        syncProductsFromDb();
+      }
+    }
+  )
+  .on(
+    'postgres_changes',
+    { event: '*', schema: 'public', table: 'reviews' },
+    (payload) => {
+      if (!active) return;
+      if (payload.eventType === 'INSERT') {
+        const nextId = payload.new?.id;
+        if (!nextId) return;
+        setReviews((prev) => {
+          const exists = prev.some((r) => String(r.id) === String(nextId));
+          return exists ? prev : [payload.new, ...prev];
+        });
+      } else if (payload.eventType === 'UPDATE') {
+        const nextId = payload.new?.id;
+        if (!nextId) return;
+        setReviews((prev) =>
+          prev.map((r) => (String(r.id) === String(nextId) ? payload.new : r))
+        );
+      } else if (payload.eventType === 'DELETE') {
+        const deletedId = payload.old?.id;
+        if (!deletedId) return;
+        setReviews((prev) => prev.filter((r) => String(r.id) !== String(deletedId)));
+      } else {
+        syncReviewsFromDb();
+      }
+    }
+  )
+  .subscribe((status) => {
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+      console.warn('Realtime subscription warning:', status);
+    }
+  });
+
+return () => {
+  active = false;
+  supabase.removeChannel(channel);
+};
+}, []);
+
+useEffect(() => {
+writeJsonStorage(NAV_STATE_KEY, { navIndex: activeNavIndex, panel: activePanel });
+}, [activeNavIndex, activePanel]);
 
 useEffect(() => {
 try {
@@ -150,21 +357,15 @@ localStorage.setItem(LANG_KEY, lang);
 }, [lang]);
 
 useEffect(() => {
-try {
-localStorage.setItem(CART_KEY, JSON.stringify(cart));
-} catch {}
+writeJsonStorage(CART_KEY, cart);
 }, [cart]);
 
 useEffect(() => {
-try {
-localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
-} catch {}
+writeJsonStorage(FAVORITES_KEY, favorites);
 }, [favorites]);
 
 useEffect(() => {
-try {
-localStorage.setItem(CUSTOM_PRODUCTS_KEY, JSON.stringify(customProducts));
-} catch {}
+writeJsonStorage(CUSTOM_PRODUCTS_KEY, customProducts);
 }, [customProducts]);
 
 useEffect(() => {
@@ -183,8 +384,8 @@ setActivePanel('profile');
 }
 }, [activePanel, isAdmin]);
 
-const navLabels = sectionNames[lang] || sectionNames.ru;
-const panels = panelNames[lang] || panelNames.ru;
+const navLabels = SECTION_NAMES[lang] || SECTION_NAMES.ru;
+const panels = PANEL_NAMES[lang] || PANEL_NAMES.ru;
 
 const handleNavChange = (index) => {
 setActiveNavIndex(index);
@@ -221,14 +422,34 @@ setFavorites((prev) => {
 });
 };
 
-const handleAddProduct = (newProduct) => {
+const handleAddProduct = async (newProduct) => {
 if (!isAdmin) return;
-setCustomProducts((prev) => [newProduct, ...prev]);
+const created = await createProduct(buildProductPayload(newProduct));
+if (!created) return;
+const mapped = mapDbRowToAppProduct(created);
+setCustomProducts((prev) => {
+const exists = prev.some((item) => String(item.id) === String(mapped.id));
+return exists ? prev : [mapped, ...prev];
+});
 };
 
-const handleDeleteProduct = (productId) => {
+const handleUpdateProduct = async (productId, updates) => {
 if (!isAdmin) return;
-setCustomProducts((prev) => prev.filter((item) => item.id !== productId));
+const updated = await updateProduct(productId, buildProductPayload(updates));
+if (!updated) return;
+const mapped = mapDbRowToAppProduct(updated);
+setCustomProducts((prev) =>
+prev.map((item) => (String(item.id) === String(productId) ? mapped : item))
+);
+};
+
+const handleDeleteProduct = async (productId) => {
+if (!isAdmin) return;
+const deleted = await deleteProduct(productId);
+if (deleted === false) return;
+setCustomProducts((prev) =>
+prev.filter((item) => String(item.id) !== String(productId))
+);
 };
 
 const goHome = () => handleNavChange(0);
@@ -251,206 +472,160 @@ const goFavorites = () => {
 setActiveNavIndex(0);
 setActivePanel('cart');
 };
-const goProfile = () => {
-setActivePanel('profile');
-};
-const goAdmin = () => {
-if (!isAdmin) {
-setActivePanel('profile');
-return;
-}
-setActivePanel('admin');
-};
-const goAddProduct = () => {
-if (!isAdmin) {
-setActivePanel('profile');
-return;
-}
-setActivePanel('addProduct');
-};
+const goProfile = () => setActivePanel('profile');
+const goAdmin = () => setActivePanel(isAdmin ? 'admin' : 'profile');
+const goAddProduct = () => setActivePanel(isAdmin ? 'addProduct' : 'profile');
+
+const renderFallback = (title) => (
+<section style={{ padding: 24, maxWidth: 1240, margin: '0 auto' }}>
+<h2>{title}</h2>
+<button type="button" onClick={goHome}>
+{navLabels[0]}
+</button>
+</section>
+);
 
 const renderContent = () => {
-if (activePanel === 'admin') {
+switch (activePanel) {
+case 'admin':
 return (
 <AdminPage
-lang={lang}
-user={user}
+lang={lang}user={user}
 customProducts={customProducts}
+reviews={reviews}
+onUpdateProduct={handleUpdateProduct}
 onDeleteProduct={handleDeleteProduct}
 onGoToAddProduct={goAddProduct}
 onGoToProfile={goProfile}
 onBack={goProfile}
 />
 );
-}
-
-if (activePanel === 'addProduct') {
-  return (
-    <AddProductPage
-      lang={lang}
-      user={user}
-      onAddProduct={handleAddProduct}
-      onGoToProfile={goProfile}
-      onBack={goAdmin}
-    />
-  );
-}
-
-if (activePanel === 'profile') {
-  return (
-    <ProfilePage
-      lang={lang}
-      logoSrc={LogoSite}
-      user={user}
-      onUserChange={setUser}
-      onBack={goHome}
-      onGoToOrders={goOrders}
-      onGoToNotifications={goNotifications}
-      onGoToFavorites={goFavorites}
-      onGoToAdmin={goAdmin}
-      onGoToAddProduct={goAddProduct}
-    />
-  );
-}
-
-if (activePanel === 'cart') {
-  return (
-    <CartPage
-      lang={lang}
-      cart={cart}
-      onCartChange={setCart}
-      favorites={favorites}
-      onFavoritesChange={setFavorites}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-      onGoToOrders={goOrders}
-    />
-  );
-}
-
-if (activePanel === 'notifications') {
-  return (
-    <NotificationsPage
-      lang={lang}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-      onGoToPromotions={goPromotions}
-      onGoToShops={goShops}
-      onGoToOrders={goOrders}
-    />
-  );
-}if (activePanel === 'orders') {
-  return (
-    <OrdersPage
-      lang={lang}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-      onGoToDelivery={goDelivery}
-    />
-  );
-}
-
-if (activePanel) {
-  return (
-    <section style={{ padding: 24, maxWidth: 1240, margin: '0 auto' }}>
-      <h2>{panels[activePanel]}</h2>
-      <button type="button" onClick={goHome}>
-        {navLabels[0]}
-      </button>
-    </section>
-  );
-}
-
-if (activeNavIndex === 0) {
-  return (
-    <HomePage
-      lang={lang}
-      customProducts={customProducts}
-      onGoToCatalog={goCatalog}
-      onGoToPromotions={goPromotions}
-    />
-  );
-}
-
-if (activeNavIndex === 1) {
-  return (
-    <CatalogPage
-      lang={lang}
-      searchQuery={searchQuery}
-      customProducts={customProducts}
-      cart={cart}
-      onCartChange={setCart}
-      favorites={favorites}
-      onToggleFavorite={handleToggleFavorite}
-      onBack={goHome}
-    />
-  );
-}
-
-if (activeNavIndex === 2) {
-  return (
-    <BrandsPage
-      lang={lang}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-    />
-  );
-}
-
-if (activeNavIndex === 3) {
-  return (
-    <PromotionsPage
-      lang={lang}
-      cart={cart}
-      onCartChange={setCart}
-      favorites={favorites}
-      onToggleFavorite={handleToggleFavorite}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-    />
-  );
-}
-
-if (activeNavIndex === 4) {
-  return (
-    <ShopPage
-      lang={lang}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-    />
-  );
-}
-
-if (activeNavIndex === 5) {
-  return (
-    <DeliveryPage
-      lang={lang}
-      onBack={goHome}
-      onGoToShops={goShops}
-    />
-  );
-}
-
-if (activeNavIndex === 6) {
-  return (
-    <AboutPage
-      lang={lang}
-      onBack={goHome}
-      onGoToCatalog={goCatalog}
-      onGoToShops={goShops}
-    />
-  );
-}
-
+case 'addProduct':
 return (
-  <section style={{ padding: 24, maxWidth: 1240, margin: '0 auto' }}>
-    <h2>{navLabels[activeNavIndex]}</h2>
-    <button type="button" onClick={goHome}>
-      {navLabels[0]}
-    </button>
-  </section>
+<AddProductPage
+lang={lang}
+user={user}
+onAddProduct={handleAddProduct}
+onGoToProfile={goProfile}
+onBack={goAdmin}
+/>
 );
+case 'profile':
+return (
+<ProfilePage
+lang={lang}
+logoSrc={LogoSite}
+user={user}
+onUserChange={setUser}
+onBack={goHome}
+onGoToOrders={goOrders}
+onGoToNotifications={goNotifications}
+onGoToFavorites={goFavorites}
+onGoToAdmin={goAdmin}
+onGoToAddProduct={goAddProduct}
+/>
+);
+case 'cart':
+return (
+<CartPage
+lang={lang}
+cart={cart}
+products={customProducts}
+onCartChange={setCart}
+favorites={favorites}
+onFavoritesChange={setFavorites}
+onBack={goHome}
+onGoToCatalog={goCatalog}
+onGoToOrders={goOrders}
+/>
+);
+case 'notifications':
+return (
+<NotificationsPage
+lang={lang}
+onBack={goHome}
+onGoToCatalog={goCatalog}
+onGoToPromotions={goPromotions}
+onGoToShops={goShops}
+onGoToOrders={goOrders}
+/>
+);
+case 'orders':
+return (
+<OrdersPage
+lang={lang}
+onBack={goHome}
+onGoToCatalog={goCatalog}
+onGoToDelivery={goDelivery}
+/>
+);
+default:
+if (activePanel) return renderFallback(panels[activePanel]);
+break;
+}
+
+switch (activeNavIndex) {
+  case 0:
+    return (
+      <HomePage
+        lang={lang}
+        customProducts={customProducts}
+        reviews={reviews}
+        onGoToCatalog={goCatalog}
+        onGoToPromotions={goPromotions}
+      />
+    );
+  case 1:
+    return (
+      <CatalogPage
+        lang={lang}
+        searchQuery={searchQuery}
+        customProducts={customProducts}
+        reviews={reviews}
+        cart={cart}
+        onCartChange={setCart}
+        favorites={favorites}
+        onToggleFavorite={handleToggleFavorite}
+        onBack={goHome}
+      />
+    );
+  case 2:
+    return <BrandsPage lang={lang} onBack={goHome} onGoToCatalog={goCatalog} />;
+  case 3:
+    return (
+      <PromotionsPage
+        lang={lang}
+        cart={cart}
+        onCartChange={setCart}
+        favorites={favorites}
+        onToggleFavorite={handleToggleFavorite}
+        onBack={goHome}
+        onGoToCatalog={goCatalog}
+      />
+    );
+  case 4:
+    return <ShopPage lang={lang} onBack={goHome} onGoToCatalog={goCatalog} />;
+  case 5:
+    return <DeliveryPage lang={lang} onBack={goHome} onGoToShops={goShops} />;
+  case 6:
+    return (
+      <AboutPage
+        lang={lang}
+        onBack={goHome}
+        onGoToCatalog={goCatalog}
+        onGoToShops={goShops}
+      />
+    );
+  default:
+    return renderFallback(navLabels[activeNavIndex]);
+}
 };
+
+const cartCount = cart.reduce(
+(sum, item) =>
+sum + (typeof item === 'object' && item !== null ? Number(item.qty || 1) : 1),
+0
+);
 
 return (
 <div className="app">
@@ -465,11 +640,7 @@ onIconClick={handleIconClick}
 isAdmin={isAdmin}
 onGoToAdmin={goAdmin}
 onGoToAddProduct={goAddProduct}
-cartCount={cart.reduce(
-(sum, item) =>
-sum + (typeof item === 'object' && item !== null ? Number(item.qty || 1) : 1),
-0
-)}
+cartCount={cartCount}
 onCartClick={() => handleIconClick('cart')}
 />
 
