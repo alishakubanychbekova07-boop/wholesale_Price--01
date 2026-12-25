@@ -1,7 +1,7 @@
 Оптовые цены 01
 Интернет-магазин оптовых цен с каталогом товаров, корзиной, поиском, переключением темы (светлая / тёмная) и мультиязычным интерфейсом (KY / RU / EN).
 Ссылки
-Сайт: https://<твоя-ссылка-на-netlify>.netlify.app
+Сайт:https://wholesaleprice01.netlify.app
 Репозиторий: https://github.com/alishakubanychbekova07-boop/wholesale_Price--01
 Стек технологий
 React + Vite
