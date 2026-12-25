@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import "./CatalogPage.css";
 import "./OrdersPage.css";
+import EmptyState from "./ui/EmptyState";
+import Badge from "./ui/Badge";
+import Modal from "./ui/Modal";
+import Toast from "./ui/Toast";
 
 const STORAGE_KEY = "opt01_orders_v1";
 
@@ -46,6 +50,16 @@ const FILTERS = [
 { id: "cancelled", label: { ru: "Отменённые", kg: "Жокко чыгарылган", en: "Cancelled" } },
 ];
 
+const PLACE_REPLACEMENTS = [
+{ ru: "Самовывоз", kg: "Алып кетүү", en: "Store Pickup" },
+{ ru: "Доставка", kg: "Жеткирүү", en: "Delivery" },
+{ ru: "ул. Гражданская", kg: "Гражданская көч.", en: "Grazhdanskaya St." },
+{ ru: "ул. Киевская", kg: "Киевская көч.", en: "Kievskaya St." },
+{ ru: "ул. Ахунбаева", kg: "Ахунбаев көч.", en: "Akhunbaeva St." },
+{ ru: "ул. Дуйшеева", kg: "Дүйшеев көч.", en: "Duisheyeva St." },
+{ ru: "Бишкек", kg: "Бишкек", en: "Bishkek" },
+];
+
 const textByLang = {
 ru: {
 back: "Назад",
@@ -63,6 +77,11 @@ emptyTitle: "У вас пока нет заказов",
 emptyDesc:
 "Здесь будут отображаться ваши заказы и брони в магазинах. Перейдите в каталог, чтобы выбрать товары.",
 goCatalog: "Перейти в каталог",
+confirmCancelTitle: "Отменить заказ?",
+confirmCancelText: "Вы уверены, что хотите отменить этот заказ?",
+keepOrder: "Оставить",
+confirmCancelBtn: "Да, отменить",
+orderCancelledToast: "Заказ отменён",
 },
 kg: {
 back: "Артка",
@@ -80,12 +99,17 @@ emptyTitle: "Сизде азырынча буйрутмалар жок",
 emptyDesc:
 "Бул жерде сиздин буйрутмаларыңыз жана дүкөндөрдөгү брондоолоруңуз көрүнөт. Товар тандоо үчүн каталогго өтүңүз.",
 goCatalog: "Каталогго өтүү",
+confirmCancelTitle: "Буйрутманы жокко чыгарасызбы?",
+confirmCancelText: "Бул буйрутманы жокко чыгарууну каалайсызбы?",
+keepOrder: "Калтыруу",
+confirmCancelBtn: "Ооба, жокко чыгар",
+orderCancelledToast: "Буйрутма жокко чыгарылды",
 },
 en: {
 back: "Back",
 title: "Orders",
 subtitle: "Your order and store pickup reservation history",
-currency: "KGS",
+currency: "som",
 pcs: "pcs",
 totalLabel: "Total:",
 showItems: "Order items",
@@ -97,8 +121,32 @@ emptyTitle: "You have no orders yet",
 emptyDesc:
 "Your orders and store reservations will show up here. Explore the catalog to pick your items.",
 goCatalog: "Go to catalog",
+confirmCancelTitle: "Cancel order?",
+confirmCancelText: "Are you sure you want to cancel this order?",
+keepOrder: "Keep order",
+confirmCancelBtn: "Yes, cancel",
+orderCancelledToast: "Order cancelled",
 },
 };
+
+function getLocalizedValue(field, lang = "ru") {
+if (!field) return "";
+if (typeof field === "string") return field;
+return field[lang] || field.ru || field.en || field.kg || "";
+}
+
+function localizePlace(rawPlace, lang = "ru") {
+let result = getLocalizedValue(rawPlace, lang);
+if (!result || lang === "ru") return result;
+
+PLACE_REPLACEMENTS.forEach((item) => {
+if (result.includes(item.ru)) {
+result = result.replaceAll(item.ru, item[lang] || item.ru);
+}
+});
+
+return result;
+}
 
 function OrdersPage({
 lang = "ru",
@@ -109,6 +157,8 @@ onGoToDelivery,
 const t = textByLang[lang] || textByLang.ru;
 const [filter, setFilter] = useState("all");
 const [expandedId, setExpandedId] = useState(null);
+const [cancelTargetId, setCancelTargetId] = useState(null);
+const [toast, setToast] = useState({ visible: false, message: "" });
 const [orders, setOrders] = useState(() => {
 try {
 const raw = localStorage.getItem(STORAGE_KEY);
@@ -126,6 +176,10 @@ localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
 // игнорируем ошибки хранилища
 }
 }, [orders]);
+
+const showToast = (message) => {
+setToast({ visible: true, message });
+};
 
 const filteredOrders = orders.filter((order) => {
 if (filter === "all") return true;
@@ -145,6 +199,13 @@ prev.map((order) =>
 order.id === id ? { ...order, status: "cancelled" } : order
 )
 );
+};
+
+const handleConfirmCancel = () => {
+if (!cancelTargetId) return;
+handleCancelOrder(cancelTargetId);
+setCancelTargetId(null);
+showToast(t.orderCancelledToast);
 };
 
 return (
@@ -172,7 +233,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
             onClick={onGoToDelivery}
           >
             {t.deliveryInfoBtn}
-          </button>)}
+          </button>
+        )}
         {onGoToCatalog && (
           <button
             type="button"
@@ -192,7 +254,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
           <button
             key={item.id}
             type="button"
-            className={`orders-filter-btn ${isActive ? "is-active" : ""}`}
+            className={"orders-filter-btn" + (isActive ? " is-active" : "")}
             onClick={() => setFilter(item.id)}
           >
             {item.label[lang] || item.label.ru}
@@ -202,20 +264,28 @@ onClick={() => (onBack ? onBack() : window.history.back())}
     </div>
 
     {filteredOrders.length === 0 ? (
-      <div className="orders-empty-card">
-        <div className="orders-empty-icon">📦</div>
-        <h2 className="orders-empty-title">{t.emptyTitle}</h2>
-        <p className="orders-empty-desc">{t.emptyDesc}</p>
-        {onGoToCatalog && (
-          <button
-            type="button"
-            className="orders-primary-btn"
-            onClick={onGoToCatalog}
+      <EmptyState
+        icon={
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            {t.goCatalog}
-          </button>
-        )}
-      </div>
+            <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z" />
+            <path d="M3 6h18" />
+            <path d="M16 10a4 4 0 0 1-8 0" />
+          </svg>
+        }
+        title={t.emptyTitle}
+        description={t.emptyDesc}
+        actionLabel={onGoToCatalog ? t.goCatalog : undefined}
+        onAction={onGoToCatalog}
+      />
     ) : (
       <div className="orders-list">
         {filteredOrders.map((order) => {
@@ -230,38 +300,37 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                 <div>
                   <div className="order-id-row">
                     <h2 className="order-id">#{order.id}</h2>
-                    <span className="order-date">
-                      {order.date[lang] || order.date.ru}
-                    </span>
-                  </div>
+                    <span className="order-date">{getLocalizedValue(order.date, lang)}</span></div>
                   <p className="order-place">
-                    {order.storeOrAddress[lang] || order.storeOrAddress.ru}
+                    {localizePlace(order.storeOrAddress, lang)}
                   </p>
                 </div>
 
                 <div className="order-right-meta">
-                  <span className={`order-status tone-${statusInfo.tone}`}>
+                  <Badge tone={statusInfo.tone}>
                     {statusInfo.label[lang] || statusInfo.label.ru}
-                  </span>
+                  </Badge>
                   <div className="order-total">
                     {t.totalLabel}{" "}
                     <strong>
-                      {order.total.toLocaleString("ru-RU")} {t.currency}
+                      {Number(order.total || 0).toLocaleString("ru-RU")}{" "}
+                      {t.currency}
                     </strong>
                   </div>
                 </div>
               </div>
 
-              {isExpanded && (
+              {isExpanded && Array.isArray(order.items) && (
                 <div className="order-items-box">
                   {order.items.map((item) => (
                     <div key={item.id} className="order-item-row">
                       <span className="order-item-name">
-                        {item.name[lang] || item.name.ru}
+                        {getLocalizedValue(item.name || item.title, lang)}
                       </span>
                       <span className="order-item-meta">
                         {item.qty} {t.pcs} ×{" "}
-                        {item.price.toLocaleString("ru-RU")} {t.currency}
+                        {Number(item.price || 0).toLocaleString("ru-RU")}{" "}
+                        {t.currency}
                       </span>
                     </div>
                   ))}
@@ -281,7 +350,7 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                   <button
                     type="button"
                     className="orders-cancel-btn"
-                    onClick={() => handleCancelOrder(order.id)}
+                    onClick={() => setCancelTargetId(order.id)}
                   >
                     {t.cancelOrder}
                   </button>
@@ -292,7 +361,8 @@ onClick={() => (onBack ? onBack() : window.history.back())}
                     type="button"
                     className="orders-link-btn"
                     onClick={onGoToCatalog}
-                  >{t.repeatOrder} →
+                  >
+                    {t.repeatOrder} →
                   </button>
                 )}
               </div>
@@ -302,6 +372,38 @@ onClick={() => (onBack ? onBack() : window.history.back())}
       </div>
     )}
   </div>
+
+  <Modal
+    open={Boolean(cancelTargetId)}
+    title={t.confirmCancelTitle}
+    onClose={() => setCancelTargetId(null)}
+    footer={
+      <>
+        <button
+          type="button"
+          className="orders-secondary-btn"
+          onClick={() => setCancelTargetId(null)}
+        >
+          {t.keepOrder}
+        </button>
+        <button
+          type="button"
+          className="orders-cancel-btn"
+          onClick={handleConfirmCancel}
+        >
+          {t.confirmCancelBtn}
+        </button>
+      </>
+    }
+  >
+    <p>{t.confirmCancelText}</p>
+  </Modal>
+
+  <Toast
+    visible={toast.visible}
+    message={toast.message}
+    onClose={() => setToast((prev) => ({ ...prev, visible: false }))}
+  />
 </div>
 );
 }

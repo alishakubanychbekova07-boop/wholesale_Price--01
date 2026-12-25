@@ -1,5 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import './Header.css';
+import ThemeToggle from './ui/ThemeToggle';
+import HeaderNav from './header/HeaderNav';
+import HeaderSearch from './header/HeaderSearch';
 
 const translations = {
 ru: {
@@ -29,15 +32,17 @@ onSearch,
 onIconClick,
 cartCount = 0,
 onCartClick,
+theme = 'light',
+onToggleTheme,
 }) {
 const [internalNavIndex, setInternalNavIndex] = useState(0);
 const [internalLang, setInternalLang] = useState('ru');
 const [searchQuery, setSearchQuery] = useState('');
-const [darkAccent, setDarkAccent] = useState(false);
 
 const currentNavIndex = onNavChange ? activeNavIndex : internalNavIndex;
 const currentLang = onLangChange ? controlledLang : internalLang;
 const current = translations[currentLang] || translations.ru;
+const isDark = theme === 'dark';
 
 const selectNav = (index) => {
 if (onNavChange) {
@@ -54,14 +59,6 @@ onLangChange(code);
 setInternalLang(code);
 }
 };
-
-useEffect(() => {
-if (darkAccent) {
-document.body.classList.add('dark-theme');
-} else {
-document.body.classList.remove('dark-theme');
-}
-}, [darkAccent]);
 
 const handleSearchSubmit = (e) => {
 e.preventDefault();
@@ -94,44 +91,21 @@ onClick={() => selectNav(0)}
 style={{ cursor: 'pointer' }}
 />
 
-    <nav className="nav-menu">
-      {current.nav.map((label, index) => (
-        <button
-          key={label}
-          type="button"
-          className={currentNavIndex === index ? 'nav-btn active' : 'nav-btn'}
-          onClick={() => selectNav(index)}
-        >
-          {label}
-        </button>
-      ))}
-    </nav>
+    <HeaderNav
+      items={current.nav}
+      activeIndex={currentNavIndex}
+      onSelect={selectNav}
+    />
   </div>
 
   <div className="header-right">
-    <form className="search-box" onSubmit={handleSearchSubmit}>
-      <span className="search-icon" aria-hidden="true">
-        🔍
-      </span>
-      <input
-        type="text"
-        className="search-input"
-        placeholder={current.searchPlaceholder}
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-      />
-      {searchQuery && (
-        <button
-          type="button"
-          className="search-clear"
-          onClick={() => setSearchQuery('')}
-          aria-label="Clear search"
-        >
-          ×
-        </button>
-      )}
-    </form>
-
+    <HeaderSearch
+      value={searchQuery}
+      placeholder={current.searchPlaceholder}
+      onChange={(e) => setSearchQuery(e.target.value)}
+      onSubmit={handleSearchSubmit}
+      onClear={() => setSearchQuery('')}
+    />
     <div className="lang-switch" role="group" aria-label="Language switcher">
       {['ru', 'kg', 'en'].map((code) => (
         <button
@@ -146,15 +120,11 @@ style={{ cursor: 'pointer' }}
     </div>
 
     <div className="icon-actions">
-      <button
-        type="button"
-        className={darkAccent ? 'icon-btn active' : 'icon-btn'}
-        onClick={() => setDarkAccent((prev) => !prev)}
-        title="Тема"
-        aria-pressed={darkAccent}
-      >
-        {darkAccent ? '☀️' : '🌙'}
-      </button>
+      <ThemeToggle
+        className={isDark ? 'active' : ''}
+        theme={theme}
+        onToggle={onToggleTheme}
+      />
       <button
         type="button"
         className="icon-btn"
@@ -170,7 +140,8 @@ style={{ cursor: 'pointer' }}
         onClick={() => handleIconAction('orders')}
       >
         🛍️
-      </button><button
+      </button>
+      <button
         type="button"
         className="icon-btn header-cart-btn"
         title={current.cartTitle}
@@ -191,8 +162,7 @@ style={{ cursor: 'pointer' }}
           <circle cx="9" cy="21" r="1" />
           <circle cx="20" cy="21" r="1" />
           <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-        </svg>
-        {cartCount > 0 && <span className="header-cart-badge">{cartCount}</span>}
+        </svg>{cartCount > 0 && <span className="header-cart-badge">{cartCount}</span>}
       </button>
       <button
         type="button"
@@ -209,4 +179,3 @@ style={{ cursor: 'pointer' }}
 }
 
 export default Header;
-

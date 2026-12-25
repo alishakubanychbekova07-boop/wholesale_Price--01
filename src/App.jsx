@@ -15,7 +15,7 @@ import AdminPage from './components/AdminPage';
 import AddProductPage from './components/AddProductPage';
 import Footer from './components/Footer';
 import LogoSite from './assets/logo-site.jpg';
-import {fetchProfile} from './lib/auth';
+import { fetchProfile } from './lib/auth';
 import { supabase } from './lib/supabase';
 import {
 fetchProducts,
@@ -24,6 +24,7 @@ updateProduct,
 deleteProduct,
 } from './lib/db';
 import './styles/responsive.css';
+import './components/ui/ui.css';
 
 const FAVORITES_KEY = 'opt01_favorites_v1';
 const CUSTOM_PRODUCTS_KEY = 'opt01_custom_products_v1';
@@ -31,6 +32,7 @@ const LANG_KEY = 'opt01_lang_v1';
 const CART_KEY = 'opt01_cart_v1';
 const USER_KEY = 'opt01_user_v1';
 const NAV_STATE_KEY = 'opt01_nav_state_v1';
+const THEME_KEY = 'opt01_theme_v1';
 
 const VALID_PANELS = [
 'notifications',
@@ -151,14 +153,15 @@ is_promo: Boolean(row.is_promo),
 stock,
 in_stock: row.in_stock !== false,
 image: row.image_url || '',
-image_url: row.image_url || '',description: row.description || '',
+image_url: row.image_url || '',
+description: row.description || '',
 };
 }
 
 function buildProductPayload(product) {
-const titleRu = product.title_ru ||  product.title?.ru || product.name || '';
-const titleKg = product.title_kg || product.title?.kg || titleRu;
-const titleEn = product.title_en || product.title?.en ||  titleRu;
+const titleRu = product.title_ru || product.title?.ru || product.name || '';
+const titleKg = product.title_kg || product.title?.kg ||  titleRu;
+const titleEn = product.title_en || product.title?.en || titleRu;
 const numericPrice = Number(product.price) || 0;
 const numericStock = Math.max(
 0,
@@ -199,6 +202,24 @@ return Array.isArray(saved) ? saved : [];
 });
 const [reviews, setReviews] = useState([]);
 const [user, setUser] = useState(() => readJsonStorage(USER_KEY, null));
+const [theme, setTheme] = useState(() => {
+try {
+const saved = localStorage.getItem(THEME_KEY);
+return saved === 'dark' ? 'dark' : 'light';
+} catch {
+return 'light';
+}
+});
+
+useEffect(() => {
+document.documentElement.setAttribute('data-theme', theme);
+document.body.setAttribute('data-theme', theme);
+document.body.classList.toggle('dark-theme', theme === 'dark');
+try {
+localStorage.setItem(THEME_KEY, theme);
+} catch {}
+}, [theme]);
+
 
 const isAdmin = checkIsAdmin(user);
 
@@ -207,38 +228,38 @@ if (!supabase) return;
 let active = true;
 
 async function loadSessionUser(session) {
-if (!active || !session?.user) return;
+  if (!active || !session?.user) return;
 
-const profile = await fetchProfile(session.user.id);
-if (!active) return;
+  const profile = await fetchProfile(session.user.id);
+  if (!active) return;
 
-const fullName = profile?.full_name || session.user.user_metadata?.full_name || '';
+  const fullName = profile?.full_name ||  session.user.user_metadata?.full_name || '';
 
-setUser({
-  id: session.user.id,
-  email: profile?.email || session.user.email || '',
-  full_name: fullName,
-  name: fullName,
-  phone: profile?.phone || session.user.user_metadata?.phone ||  '',
-  role: profile?.role || 'user',
-});
+  setUser({
+    id: session.user.id,
+    email: profile?.email || session.user.email ||  '',
+    full_name: fullName,
+    name: fullName,
+    phone: profile?.phone || session.user.user_metadata?.phone || '',
+    role: profile?.role || 'user',
+  });
 }
 
 supabase.auth.getSession().then(({ data }) => {
-loadSessionUser(data?.session);
+  loadSessionUser(data?.session);
 });
 
 const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-if (session?.user) {
-loadSessionUser(session);
-} else {
-setUser(null);
-}
+  if (session?.user) {
+    loadSessionUser(session);
+  } else {
+    setUser(null);
+  }
 });
 
 return () => {
-active = false;
-listener?.subscription?.unsubscribe();
+  active = false;
+  listener?.subscription?.unsubscribe();
 };
 }, []);
 
@@ -285,8 +306,7 @@ const channel = supabase
     { event: '*', schema: 'public', table: 'products' },
     (payload) => {
       if (!active) return;
-      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-        const mapped = mapDbRowToAppProduct(payload.new);
+      if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {const mapped = mapDbRowToAppProduct(payload.new);
         setCustomProducts((prev) => {
           const exists = prev.some((item) => String(item.id) === String(mapped.id));
           if (exists) {
@@ -409,6 +429,10 @@ setActiveNavIndex(1);
 setActivePanel(null);
 };
 
+const handleToggleTheme = () => {
+setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+};
+
 const handleToggleFavorite = (product) => {
 const targetId = getItemId(product);
 if (targetId == null) return;
@@ -434,8 +458,7 @@ return exists ? prev : [mapped, ...prev];
 };
 
 const handleUpdateProduct = async (productId, updates) => {
-if (!isAdmin) return;
-const updated = await updateProduct(productId, buildProductPayload(updates));
+if (!isAdmin) return;const updated = await updateProduct(productId, buildProductPayload(updates));
 if (!updated) return;
 const mapped = mapDbRowToAppProduct(updated);
 setCustomProducts((prev) =>
@@ -490,7 +513,8 @@ switch (activePanel) {
 case 'admin':
 return (
 <AdminPage
-lang={lang}user={user}
+lang={lang}
+user={user}
 customProducts={customProducts}
 reviews={reviews}
 onUpdateProduct={handleUpdateProduct}
@@ -616,8 +640,7 @@ switch (activeNavIndex) {
         onGoToShops={goShops}
       />
     );
-  default:
-    return renderFallback(navLabels[activeNavIndex]);
+  default:return renderFallback(navLabels[activeNavIndex]);
 }
 };
 
@@ -642,6 +665,8 @@ onGoToAdmin={goAdmin}
 onGoToAddProduct={goAddProduct}
 cartCount={cartCount}
 onCartClick={() => handleIconClick('cart')}
+theme={theme}
+onToggleTheme={handleToggleTheme}
 />
 
   {renderContent()}

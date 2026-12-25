@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import "./CatalogPage.css";
 import "./CartPage.css";
+import CartItemRow from "./cart/CartItemRow";
+import CartSummary from "./cart/CartSummary";
 
 const FAVORITES_KEY = "opt01_favorites_v1";
 const ORDERS_KEY = "opt01_orders_v1";
@@ -29,6 +31,7 @@ addressLabel: "Адрес доставки",
 addressPh: "Бишкек, ул. Киевская, 120",
 phoneLabel: "Телефон",
 phonePh: "+996 () --",
+itemsCount: "Товаров:",
 total: "Итого:",
 checkout: "Оформить заказ",
 successTitle: "Заказ оформлен",
@@ -60,6 +63,7 @@ addressLabel: "Жеткирүү дареги",
 addressPh: "Бишкек, Киев көч., 120",
 phoneLabel: "Телефон",
 phonePh: "+996 () --",
+itemsCount: "Товарлар:",
 total: "Жалпы:",
 checkout: "Буйрутма берүү",
 successTitle: "Буйрутма кабыл алынды",
@@ -78,7 +82,7 @@ continueShopping: "Continue shopping",
 emptyFavTitle: "No favorites yet",
 emptyFavDesc: "Save products you love to find them easily later",
 goCatalog: "Go to catalog",
-currency: "KGS",
+currency: "som",
 pcs: "pcs",
 moveToCart: "To cart",
 remove: "Remove",
@@ -91,6 +95,7 @@ addressLabel: "Delivery address",
 addressPh: "Bishkek, Kievskaya St. 120",
 phoneLabel: "Phone",
 phonePh: "+996 (_) --",
+itemsCount: "Items:",
 total: "Total:",
 checkout: "Place order",
 successTitle: "Order placed",
@@ -126,7 +131,7 @@ if (isObj && entry.name && typeof entry.name === "object") {
 return entry.name;
 }
 
-const ru = product?.title_ru || product?.title  (isObj && entry.title) || "Товар #" + id
+const ru = product?.title_ru || product?.title || (isObj && entry.title) || "Товар #" + id;
 const kg = product?.title_kg || ru;
 const en = product?.title_en || ru;
 
@@ -139,11 +144,31 @@ const isObj = typeof entry === "object" && entry !== null;
 const id = isObj ? entry.id ?? entry.productId : entry;
 const product = products.find((p) => String(p.id) === String(id));
 
+const rawBrand =
+product?.brand ||
+(isObj && (entry.brand || entry.product?.brand)) 
+t.defaultBrand;
+
+const brand =
+typeof rawBrand === "function"
+? String(rawBrand() ?? "")
+: typeof rawBrand === "object" && rawBrand !== null
+? String(rawBrand?.[lang] || rawBrand?.ru || rawBrand?.en || rawBrand?.kg || "")
+: String(rawBrand);
+
+const image =
+product?.image ||
+product?.image_url ||
+(isObj && (entry.image || entry.image_url ||  entry.product?.image || entry.product?.image_url)) 
+"";
+
 return {
-id,qty: Math.max(1, Number(isObj ? entry.qty ?? entry.quantity ?? 1 : 1)),
+id,
+qty: Math.max(1, Number(isObj ? entry.qty ?? entry.quantity ?? 1 : 1)),
 price: resolvePrice(entry, product),
-brand: product?.brand  (isObj && entry.brand) ||  t.defaultBrand,
+brand,
 name: resolveName(entry, product, id),
+image,
 };
 }
 
@@ -153,7 +178,16 @@ const map = new Map();
 const item = normalizeItem(entry, products, lang);
 if (item.id == null) return;
 const prev = map.get(item.id);
-map.set(item.id, prev ? { ...prev, qty: prev.qty + item.qty } : item);
+map.set(
+item.id,
+prev
+? {
+...prev,
+qty: prev.qty + item.qty,
+image: prev.image || item.image,
+}
+: item
+);
 });
 return Array.from(map.values());
 }
@@ -183,6 +217,7 @@ localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
 }, [favorites]);
 
 const items = groupCart(cart, products, lang);
+const itemsCount = items.reduce((sum, item) => sum + item.qty, 0);
 const total = items.reduce((sum, item) => sum + item.price * item.qty, 0);
 
 const updateCart = (nextItems) => {
@@ -262,8 +297,7 @@ const renderEmpty = (icon, title, desc, btnText, onClick) => (
 </div>
 <h2 className="cart-empty-title">{title}</h2>
 <p className="cart-empty-desc">{desc}</p>
-{onClick && (
-<button type="button" className="cart-primary-btn" onClick={onClick}>
+{onClick && (<button type="button" className="cart-primary-btn" onClick={onClick}>
 {btnText}
 </button>
 )}
@@ -289,12 +323,9 @@ onClick={() => (onBack ? onBack() : window.history.back())}
       >
         <span>🛒</span>
         <span>{t.cart}</span>
-        {items.length > 0 && (
-          <span className="cart-tab-count">
-            {items.reduce((s, x) => s + x.qty, 0)}
-          </span>
-        )}
-      </button><button
+        {itemsCount > 0 && <span className="cart-tab-count">{itemsCount}</span>}
+      </button>
+      <button
         type="button"
         className={`cart-tab-btn ${tab === "favorites" ? "is-active" : ""}`}
         onClick={() => setTab("favorites")}
@@ -363,124 +394,33 @@ onClick={() => (onBack ? onBack() : window.history.back())}
 
             <div className="cart-items-list">
               {items.map((item) => (
-                <article key={item.id} className="cart-item-card">
-                  <div className="cart-item-info">
-                    <span className="cart-item-brand">{item.brand}</span>
-                    <h3 className="cart-item-name">
-                      {item.name[lang] || item.name.ru}
-                    </h3>
-                    <div className="cart-item-unit-price">
-                      {item.price.toLocaleString("ru-RU")} {t.currency} / {t.pcs}
-                    </div>
-                  </div>
-
-                  <div className="cart-item-controls">
-                    <div className="cart-qty-box">
-                      <button
-                        type="button"
-                        className="cart-qty-btn"
-                        onClick={() => changeQty(item.id, -1)}
-                      >
-                        −
-                      </button>
-                      <span className="cart-qty-val">{item.qty}</span>
-                      <button
-                        type="button"
-                        className="cart-qty-btn"
-                        onClick={() => changeQty(item.id, 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    <div className="cart-item-sum">
-                      {(item.price * item.qty).toLocaleString("ru-RU")} {t.currency}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="cart-remove-btn"
-                      onClick={() => removeItem(item.id)}
-                    >
-                      {t.remove}
-                    </button>
-                  </div>
-                </article>
+                <CartItemRow
+                  key={item.id}
+                  item={item}
+                  lang={lang}
+                  t={t}
+                  onChangeQty={changeQty}
+                  onRemove={removeItem}
+                />
               ))}
             </div>
           </div>
 
-          <form className="cart-summary-card" onSubmit={handleCheckout}>
-            <div className="cart-mode-toggle">
-              <button
-                type="button"
-                className={`cart-mode-btn ${mode === "pickup" ? "is-active" : ""}`}onClick={() => setMode("pickup")}
-              >
-                {t.pickup}
-              </button>
-              <button
-                type="button"
-                className={`cart-mode-btn ${mode === "delivery" ? "is-active" : ""}`}
-                onClick={() => setMode("delivery")}
-              >
-                {t.delivery}
-              </button>
-            </div>
-
-            {mode === "pickup" ? (
-              <div className="cart-field">
-                <label className="cart-label">{t.storeLabel}</label>
-                <select
-                  className="cart-select"
-                  value={storeIdx}
-                  onChange={(e) => setStoreIdx(Number(e.target.value))}
-                >
-                  {t.stores.map((s, i) => (
-                    <option key={s} value={i}>
-                      {s}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="cart-field">
-                <label className="cart-label">{t.addressLabel}</label>
-                <input
-                  type="text"
-                  className="cart-input"
-                  placeholder={t.addressPh}
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  required
-                />
-              </div>
-            )}
-
-            <div className="cart-field">
-              <label className="cart-label">{t.phoneLabel}</label>
-              <input
-                type="tel"
-                className="cart-input"
-                placeholder={t.phonePh}
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="cart-totals">
-              <div className="cart-total-row is-final">
-                <span>{t.total}</span>
-                <strong>
-                  {total.toLocaleString("ru-RU")} {t.currency}
-                </strong>
-              </div>
-            </div>
-
-            <button type="submit" className="cart-submit-btn">
-              {t.checkout}
-            </button>
-          </form>
+          <CartSummary
+            lang={lang}
+            mode={mode}
+            setMode={setMode}
+            storeIdx={storeIdx}
+            setStoreIdx={setStoreIdx}
+            address={address}
+            setAddress={setAddress}
+            phone={phone}
+            setPhone={setPhone}
+            itemsCount={itemsCount}
+            total={total}
+            t={t}
+            onCheckout={handleCheckout}
+          />
         </div>
       )
     ) : favorites.length === 0 ? (
@@ -490,15 +430,23 @@ onClick={() => (onBack ? onBack() : window.history.back())}
         {favorites.map((fav, idx) => {
           const norm = normalizeItem(fav, products, lang);
           return (
-            <article key={norm.id ?? idx} className="cart-item-card">
-              <div className="cart-item-info">
-                <h3 className="cart-item-name">
-                  {norm.name[lang] || norm.name.ru}
-                </h3>
-                <div className="cart-item-unit-price">
-                  {norm.price.toLocaleString("ru-RU")} {t.currency}
-                </div>
-              </div>
+           <article key={norm.id ?? idx} className="cart-item-card">
+    {norm.image && (
+      <img
+        src={norm.image}
+        alt={norm.name?.[lang] || norm.name?.ru || t.defaultItem}
+        className="cart-item-img"
+      />
+    )}
+    <div className="cart-item-info">
+      <h3 className="cart-item-name">
+        {norm.name?.[lang]| t.defaultItem}  
+      </h3>
+      <div className="cart-item-unit-price">
+        {norm.price.toLocaleString("ru-RU")} {t.currency}
+      </div>
+    </div>
+    <div className="cart-item-controls"></div>
               <div className="cart-item-controls">
                 <button
                   type="button"

@@ -5,6 +5,9 @@ import AirBrushImg from "../assets/AirBrush.webp";
 import AoronImg from "../assets/AORON.webp";
 import AnuaFoamImg from "../assets/anua-cleansing-foam.webp";
 import CosmeticBagImg from "../assets/image.webp";
+import SearchBar from "../components/catalog/SearchBar";
+import CategoryFilter from "../components/catalog/CategoryFilter";
+import ProductCard from "../components/catalog/ProductCard";
 import ProductImg2 from "../assets/images (2).jpg";
 import ProductImg3 from "../assets/images (3).jpg";
 
@@ -152,8 +155,7 @@ category: "home",
 brand: "BELITA",
 title: {
 ru: "Стёганая косметичка с розами и сердечком",
-kg: "Роза жана жүрөкчөсү бар косметичка",
-en: "Quilted Cosmetic Bag with Roses and Heart",
+kg: "Роза жана жүрөкчөсү бар косметичка",en: "Quilted Cosmetic Bag with Roses and Heart",
 },
 price: 450,
 badge: "НОВИНКА",
@@ -164,7 +166,8 @@ image: CosmeticBagImg,
 id: 5,
 category: "soap",
 brand: "ARIUL",
-title: {ru: "Очищающая пенка Ariul Daily Care",
+title: {
+ru: "Очищающая пенка Ariul Daily Care",
 kg: "Ariul Daily Care тазалоочу көбүгү",
 en: "Ariul Daily Care Cleansing Foam",
 },
@@ -336,7 +339,9 @@ if (!Array.isArray(controlledCart)) {
 if (onCartChange) {
   onCartChange(nextCart);
 }
-};const handleResetAll = () => {
+};
+
+const handleResetAll = () => {
 setCat(null);
 setBrands([]);
 setSearch("");
@@ -356,9 +361,14 @@ const items = products
 const q = search.trim().toLowerCase();
 const okCat = !cat || p.category === cat;
 const okBrand = !brands.length || brands.includes(p.brand);
-const titleText = (p.title?.[lang] ||  p.title?.ru || "").toLowerCase();
-const okSearch =
-!q || titleText.includes(q) || (p.brand || "").toLowerCase().includes(q);
+const rawTitle = p?.title;
+const titleValue =
+  typeof rawTitle === "string"
+    ? rawTitle
+    : rawTitle?.[lang] ?? rawTitle?.ru ?? rawTitle?.en ?? "";
+const titleText = String(titleValue).toLowerCase();
+const brandText = String(p?.brand ?? "").toLowerCase();
+const okSearch = !q || titleText.includes(q) || brandText.includes(q);
 return okCat && okBrand && okSearch;
 })
 .sort((a, b) => {
@@ -400,16 +410,11 @@ return (
 
         <div className="filter-group">
           <div className="filter-title">{t.catFilter}</div>
-          {t.categories.map((c) => (
-            <label key={c.id} className="check-row">
-              <input
-                type="checkbox"
-                checked={cat === c.id}
-                onChange={() => setCat(cat === c.id ? null : c.id)}
-              />
-              <span>{c.name}</span>
-            </label>
-          ))}
+          <CategoryFilter
+            categories={t.categories}
+            activeCategory={cat}
+            onSelect={(id) => setCat(cat === id ? null : id)}
+          />
         </div>
 
         <div className="filter-group">
@@ -435,10 +440,9 @@ return (
 
       <section className="catalog-content">
         <div className="catalog-toolbar">
-          <input
-            className="catalog-search"
+          <SearchBar
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={setSearch}
             placeholder={t.searchPlaceholder}
           />
           <select
@@ -467,51 +471,16 @@ return (
               const inCart = cart.some(
                 (entry) => String(getEntryId(entry)) === String(item.id)
               );
-              const title = item.title?.[lang] || item.title?.ru || "";
 
               return (
-                <article key={item.id} className="product-card"><div className="product-img-box">
-                    {item.badge && (
-                      <span
-                        className={
-                          "product-badge " +
-                          (item.badge === "НОВИНКА" ? "is-new" : "")
-                        }
-                      >
-                        {t.badges[item.badge] || item.badge}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className={"fav-btn " + (isFav ? "active" : "")}
-                      onClick={() => handleToggleFav(item)}
-                    >
-                      {isFav ? "♥" : "♡"}
-                    </button>
-                    <img src={item.image} alt={title} />
-                  </div>
-
-                  <div className="product-body">
-                    <div className="product-brand">{item.brand}</div>
-                    <h3 className="product-title">{title}</h3>
-                    <div className="product-price">
-                      {item.price} {t.currency}
-                    </div>
-                    <div
-                      className={"product-stock " + (item.inStock ? "in" : "out")}
-                    >
-                      {item.inStock ? t.inStock : t.outOfStock}
-                    </div>
-                    <button
-                      type="button"
-                      className={"add-cart-btn " + (inCart ? "added" : "")}
-                      disabled={!item.inStock}
-                      onClick={() => handleToggleCart(item)}
-                    >
-                      {inCart ? t.added : t.toCart}
-                    </button>
-                  </div>
-                </article>
+                <ProductCard
+                  key={item.id}
+                  product={item}
+                  lang={lang}
+                  inCart={inCart}isFav={isFav}
+                  onToggleCart={() => handleToggleCart(item)}
+                  onToggleFav={() => handleToggleFav(item)}
+                />
               );
             })}
           </div>
