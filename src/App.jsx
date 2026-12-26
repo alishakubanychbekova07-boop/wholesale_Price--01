@@ -240,7 +240,7 @@ useEffect(() => {
     else if (path.startsWith('/cart')) setActivePanel('cart');
     else if (path.startsWith('/orders')) setActivePanel('orders');
     else if (path.startsWith('/add-product')) setActivePanel('addProduct');
-    else setActivePanel('home');
+    else setActivePanel(null);
   }, [location.pathname]);
 
 const isAdmin = checkIsAdmin(user);
