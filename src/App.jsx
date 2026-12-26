@@ -3,6 +3,7 @@ import Header from './components/Header';
 import HomePage from './components/HomePage';
 import CatalogPage from './components/CatalogPage';
 import BrandsPage from './components/BrandsPage';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import PromotionsPage from './components/PromotionsPage';
 import ShopPage from './components/ShopPage';
 import DeliveryPage from './components/DeliveryPage';
@@ -180,8 +181,18 @@ image_url: product.image_url || product.image || null,
 description: product.description || '',
 };
 }
-
+const PANEL_TO_PATH = {
+  home: '/',
+  catalog: '/catalog',
+  promotions: '/promotions',
+  profile: '/profile',
+  cart: '/cart',
+  orders: '/orders',
+  admin: '/admin',
+  addProduct: '/add-product',
+};
 function App() {
+const navigate = useNavigate();
 const initialNav = readNavState();
 
 const [activeNavIndex, setActiveNavIndex] = useState(initialNav.navIndex);
@@ -196,6 +207,7 @@ const [favorites, setFavorites] = useState(() => {
 const saved = readJsonStorage(FAVORITES_KEY, []);
 return Array.isArray(saved) ? saved : [];
 });
+const location = useLocation();
 const [customProducts, setCustomProducts] = useState(() => {
 const saved = readJsonStorage(CUSTOM_PRODUCTS_KEY, []);
 return Array.isArray(saved) ? saved : [];
@@ -219,7 +231,17 @@ try {
 localStorage.setItem(THEME_KEY, theme);
 } catch {}
 }, [theme]);
-
+useEffect(() => {
+    const path = location.pathname;
+    if (path.startsWith('/admin')) setActivePanel('admin');
+    else if (path.startsWith('/catalog')) setActivePanel('catalog');
+    else if (path.startsWith('/promotions')) setActivePanel('promotions');
+    else if (path.startsWith('/profile')) setActivePanel('profile');
+    else if (path.startsWith('/cart')) setActivePanel('cart');
+    else if (path.startsWith('/orders')) setActivePanel('orders');
+    else if (path.startsWith('/add-product')) setActivePanel('addProduct');
+    else setActivePanel('home');
+  }, [location.pathname]);
 
 const isAdmin = checkIsAdmin(user);
 
@@ -668,8 +690,18 @@ onCartClick={() => handleIconClick('cart')}
 theme={theme}
 onToggleTheme={handleToggleTheme}
 />
-
-  {renderContent()}
+<Routes>
+    <Route path="/" element={renderContent()} />
+    <Route path="/catalog" element={renderContent()} />
+    <Route path="/promotions" element={renderContent()} />
+    <Route path="/profile" element={renderContent()} />
+    <Route path="/cart" element={renderContent()} />
+    <Route path="/orders" element={renderContent()} />
+    <Route path="/admin" element={renderContent()} />
+    <Route path="/add-product" element={renderContent()} />
+    <Route path="/about" element={renderContent()} />
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes>
 
   <Footer
     lang={lang}
